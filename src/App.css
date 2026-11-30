@@ -482,3 +482,58 @@ td {
     font-size: 35px;
   }
 }
+/* Match the original App.jsx class names and provide a responsive shop layout. */
+:root { color-scheme: light; }
+#root { width: 100%; max-width: none; margin: 0; border: 0; text-align: left; }
+.app { min-height: 100vh; display: flex; }
+.main-content { min-width: 0; flex: 1; padding: 28px 34px; }
+.sidebar h2 { color: white; }
+.sidebar nav { display: grid; gap: 7px; }
+.nav-item span { margin-right: 9px; }
+.menu-heading { color: #9cabc1; font-size: 11px; letter-spacing: 1.4px; margin: 0 10px 12px; }
+.topbar h2 { margin: 5px 0 0; color: #20283a; font-weight: 700; }
+.language-tag { background: #e3f7ee; color: #126c50; padding: 8px 13px; border-radius: 20px; font-size: 13px; }
+.hero { background: linear-gradient(115deg,#167d62,#20ae82); color: white; padding: 28px; border-radius: 17px; display: flex; justify-content: space-between; align-items: center; gap: 15px; margin-bottom: 20px; }
+.hero h1 { color: white; font-size: clamp(25px,3vw,38px); font-weight: 700; margin: 10px 0; line-height: 1.2; }
+.hero p { font-size: 13px; margin-bottom: 12px; }
+.hero .primary-button { background: white; color: #126c50; }
+.hero-emoji { font-size: 64px; }
+.stat-card h2 { color: #20283a; font-weight: 700; margin: 8px 0 0; }
+.stat-card p { color: #64748b; font-size: 13px; }
+.section-card { background: white; border: 1px solid #e9edf3; border-radius: 14px; padding: 22px; margin-top: 20px; box-shadow: 0 3px 12px #26344b08; }
+.section-card h2, .content-card h2 { color: #20283a; font-weight: 700; }
+.section-card h3, .content-card h3 { font-size: 17px; margin: 12px 0; }
+.section-card p { color: #64748b; font-size: 14px; margin-bottom: 10px; }
+.message { background: #e0f4eb; color: #165e49; border-radius: 10px; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; font-size: 14px; }
+.message button { border: 0; background: transparent; color: inherit; }
+.voice-section { max-width: 780px; }
+.voice-heading { text-align: center; margin-bottom: 15px; }
+.big-mic { font-size: 36px; }
+.voice-section label { display: block; margin: 14px 0 6px; font-weight: 600; font-size: 14px; }
+.voice-section input:not([type=checkbox]), .voice-section select, .voice-section textarea { width: 100%; border: 1px solid #dce3ec; border-radius: 8px; padding: 10px; background: white; color: #20283a; font: inherit; }
+.voice-section textarea { min-height: 90px; resize: vertical; }
+.mic-button { display: block; margin: 16px auto; padding: 13px 22px; border: 0; border-radius: 24px; background: #15966d; color: white; font-weight: 700; }
+.mic-button:disabled { opacity: .65; cursor: wait; }
+.full-button { width: 100%; margin-top: 12px; }
+.order-row, .customer-row { display: flex; gap: 14px; justify-content: space-between; align-items: center; border-bottom: 1px solid #edf0f4; padding: 14px 0; font-size: 14px; }
+.customer-row > div:first-child, .order-row > div:first-child { flex: 1; min-width: 0; }
+.customer-due small { display: block; color: #64748b; font-size: 11px; }
+.small-button { border: 0; border-radius: 8px; background: #15966d; color: white; padding: 9px 13px; font-size: 13px; }
+.danger-button { border: 0; border-radius: 8px; padding: 10px 12px; margin: 4px 0 4px 8px; color: #a52b2b; background: #fff0f0; font-size: 13px; }
+.table-wrapper { overflow-x: auto; }
+.inline-form, .content-card form { margin: 16px 0; padding: 16px; background: #f7f9fb; border: 1px solid #e9edf3; border-radius: 10px; }
+.button-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; }
+.file-button { cursor: pointer; }
+.file-button input { display: block; max-width: 210px; margin-top: 6px; font-size: 11px; }
+.app-footer { text-align: center; font-size: 12px; color: #64748b; margin: 24px 0 0; }
+@media (max-width: 700px) {
+  .app { display: block; }
+  .main-content { padding: 18px 12px; }
+  .sidebar nav { display: flex; overflow-x: auto; }
+  .menu-heading { display: none; }
+  .hero { padding: 18px; }
+  .hero-emoji { font-size: 36px; }
+  .section-card, .content-card { padding: 14px; }
+  .customer-row, .order-row { flex-wrap: wrap; }
+  .section-heading { flex-wrap: wrap; }
+}

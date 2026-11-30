@@ -32,3 +32,9 @@ __pycache__/
 # Backup files
 app_backup.py
 App_backup.jsx
+
+# Local shop data and secrets
+.env.*
+!.env.example
+*backup.json
+*.zip

@@ -1,0 +1,66 @@
+export const STORAGE_KEY = 'bolosaathi-shop-v1'
+const initialInventory = [
+  { id: 1, name: 'Rice', price: 60, stock: 50, unit: 'kg' },
+  { id: 2, name: 'Wheat Flour', price: 40, stock: 35, unit: 'kg' },
+  { id: 3, name: 'Milk', price: 30, stock: 20, unit: 'packet' },
+  { id: 4, name: 'Sugar', price: 45, stock: 25, unit: 'kg' },
+]
+const initialCustomers = [
+  { id: 1, name: 'Rahul Sharma', phone: '9876543210', due: 250 },
+  { id: 2, name: 'Amit Kumar', phone: '9876543211', due: 100 },
+  { id: 3, name: 'Priya Singh', phone: '9876543212', due: 0 },
+]
+export const money = n => Math.round(n * 100) / 100
+export const newId = () => (lastId = Math.max(Date.now(), lastId + 1))
+let lastId = 0
+export const seed = () => ({ inventory: initialInventory.map(x => ({...x})), customers: initialCustomers.map(x => ({...x})), orders: [], payments: [] })
+const validId = x => Number.isSafeInteger(x) && x > 0
+const str = x => typeof x === 'string' && x.trim().length > 0
+const nonneg = x => typeof x === 'number' && Number.isFinite(x) && x >= 0
+const unique = a => new Set(a.map(x => x.id)).size === a.length
+export function validShop(s) {
+  if (!s || !['inventory','customers','orders','payments'].every(k => Array.isArray(s[k]))) return false
+  return s.inventory.every(x => x && validId(x.id) && str(x.name) && str(x.unit) && nonneg(x.price) && Number.isInteger(x.stock) && x.stock >= 0) &&
+    s.customers.every(x => x && validId(x.id) && str(x.name) && typeof x.phone === 'string' && nonneg(x.due)) &&
+    s.orders.every(x => x && validId(x.id) && validId(x.customerId) && validId(x.productId) && str(x.customer) && str(x.product) && Number.isInteger(x.quantity) && x.quantity > 0 && nonneg(x.total) && ['Paid','Pending','Partially paid'].includes(x.payment) && nonneg(x.outstanding) && x.outstanding <= x.total && str(x.date)) &&
+    s.payments.every(x => x && validId(x.id) && validId(x.customerId) && str(x.customer) && nonneg(x.amount) && x.amount > 0 && str(x.date)) &&
+    ['inventory','customers','orders','payments'].every(k => unique(s[k]))
+}
+export function loadShop(storage) {
+  try {
+    const raw = storage.getItem(STORAGE_KEY)
+    if (!raw) return { shop: seed(), warning: '' }
+    const shop = JSON.parse(raw)
+    if (!validShop(shop)) throw Error('Invalid saved records')
+    return { shop, warning: '' }
+  } catch {
+    return { shop: seed(), warning: 'Saved data could not be read. Restore a backup before making changes.' }
+  }
+}
+export function placeOrder(shop, customerId, productId, qty, paid, id = newId(), date = new Date().toLocaleDateString('en-IN')) {
+  const product = shop.inventory.find(x => x.id === Number(productId))
+  const customer = shop.customers.find(x => x.id === Number(customerId))
+  if (!product || !customer || !Number.isInteger(qty) || qty < 1) throw Error('Please enter valid order details.')
+  if (product.stock < qty) throw Error('Insufficient stock! Please update inventory.')
+  const total = money(product.price * qty)
+  if (!Number.isFinite(total)) throw Error('Invalid order total.')
+  const outstanding = paid ? 0 : total
+  const order = { id, customerId: customer.id, productId: product.id, customer: customer.name, product: product.name, quantity: qty, total, outstanding, payment: outstanding ? 'Pending' : 'Paid', date }
+  return { order, shop: { ...shop, orders: [order, ...shop.orders], inventory: shop.inventory.map(x => x.id === product.id ? {...x, stock: x.stock - qty} : x), customers: shop.customers.map(x => x.id === customer.id ? {...x, due: money(x.due + outstanding)} : x) } }
+}
+export function recordPayment(shop, customerId, amount, id = newId(), date = new Date().toLocaleDateString('en-IN')) {
+  const customer = shop.customers.find(x => x.id === customerId)
+  if (!customer || !Number.isFinite(amount) || amount <= 0 || amount > customer.due || money(amount) !== amount) throw Error('Enter a valid payment up to the outstanding balance (maximum two decimal places).')
+  // Apply payments to opening credit first, then oldest unpaid orders.
+  const orderDue = shop.orders.filter(x => x.customerId === customerId).reduce((a,x) => a + x.outstanding, 0)
+  let remaining = money(Math.max(0, amount - Math.max(0, money(customer.due - orderDue))))
+  const updated = new Map()
+  for (const order of [...shop.orders].reverse()) {
+    if (order.customerId !== customerId || order.outstanding <= 0 || remaining <= 0) continue
+    const applied = Math.min(remaining, order.outstanding)
+    const outstanding = money(order.outstanding - applied)
+    remaining = money(remaining - applied)
+    updated.set(order.id, {...order, outstanding, payment: outstanding === 0 ? 'Paid' : 'Partially paid'})
+  }
+  return { ...shop, customers: shop.customers.map(x => x.id === customerId ? {...x, due: money(x.due - amount)} : x), orders: shop.orders.map(x => updated.get(x.id) || x), payments: [{id, customerId, customer: customer.name, amount, date}, ...shop.payments] }
+}

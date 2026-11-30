@@ -2,40 +2,72 @@
 import { useState } from 'react'
 import './App.css'
 
-const startingInventory = [
-  { id: 1, name: 'Rice', price: 60, stock: 50, unit: 'kg' },
-  { id: 2, name: 'Wheat Flour', price: 40, stock: 35, unit: 'kg' },
-  { id: 3, name: 'Milk', price: 30, stock: 20, unit: 'packet' },
-  { id: 4, name: 'Sugar', price: 45, stock: 25, unit: 'kg' },
-]
-
-const startingCustomers = [
-  { id: 1, name: 'Rahul Sharma', phone: '9876543210', due: 250 },
-  { id: 2, name: 'Amit Kumar', phone: '9876543211', due: 100 },
-  { id: 3, name: 'Priya Singh', phone: '9876543212', due: 0 },
-]
+import { STORAGE_KEY, loadShop, validShop, newId, money, placeOrder, recordPayment } from './shop.js'
 
 function App() {
   const [page, setPage] = useState('Dashboard')
-  const [inventory, setInventory] = useState(startingInventory)
+  const [loaded] = useState(() => loadShop(window.localStorage))
+  const [shop, setShop] = useState(loaded.shop)
+  const [storageWarning, setStorageWarning] = useState(loaded.warning)
+  const { inventory, customers, orders, payments } = shop
+  const [showAddCustomer, setShowAddCustomer] = useState(false)
+  const [payingCustomer, setPayingCustomer] = useState(null)
+  const [recording, setRecording] = useState(false)
+  const [recorder, setRecorder] = useState(null)
+
+  function commit(next) {
+    try {
+      if (storageWarning) throw Error('Restore a valid backup before editing unreadable saved data.')
+      if (!validShop(next)) throw Error('Invalid shop records.')
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+      setShop(next)
+      return true
+    } catch (error) {
+      setMessage(`Could not save: ${error.message}`)
+      return false
+    }
+  }
+
+  function downloadBackup() {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(shop, null, 2)], {type: 'application/json'}))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'BoloSaathi-backup.json'
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
+  async function restoreBackup(event) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    try {
+      const next = JSON.parse(await file.text())
+      if (!validShop(next)) throw Error('Not a valid BoloSaathi backup.')
+      if (!window.confirm('Replace current shop records with this backup?')) return
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+      setShop(next)
+      setStorageWarning('')
+      setCustomerId(String(next.customers[0]?.id ?? ''))
+      setProductId(String(next.inventory[0]?.id ?? ''))
+      setEditingProduct(null)
+      setPayingCustomer(null)
+      setMessage('Backup restored successfully.')
+    } catch (error) { setMessage(`Restore failed: ${error.message}`) }
+  }
   const [showAddProduct, setShowAddProduct]= useState(false)
-  const [customers, setCustomers] = useState(startingCustomers)
-  const [orders, setOrders] = useState([])
-  const [customerId, setCustomerId] = useState('1')
-  const [productId, setProductId] = useState('1')
+  const [editingProduct, setEditingProduct] = useState(null)
+  const [customerId, setCustomerId] = useState(String(customers[0]?.id ?? ''))
+  const [productId, setProductId] = useState(String(inventory[0]?.id ?? ''))
   const [quantity, setQuantity] = useState(1)
   const [isPaid, setIsPaid] = useState(false)
   const [voiceText, setVoiceText] = useState('')
   const [selectedLanguage, setSelectedLanguage] = useState('auto')
   const [message, setMessage] = useState('')
 
-  const totalSales = orders.reduce(
-    (sum, order) => sum + order.total, 0
-  )
+  const totalSales = money(orders.filter(order => order.date === new Date().toLocaleDateString('en-IN')).reduce((sum, order) => sum + order.total, 0))
 
-  const totalDue = customers.reduce(
-    (sum, customer) => sum + customer.due, 0
-  )
+  const totalDue = money(customers.reduce((sum, customer) => sum + customer.due, 0))
 
   const lowStock = inventory.filter(
     item => item.stock <= 10
@@ -52,12 +84,13 @@ function App() {
 
 
 async function startListening() {
+  if (recording) return
   let stream
+  setRecording(true)
 
   try {
     if (!navigator.mediaDevices?.getUserMedia) {
-      setMessage('Microphone access is unavailable. Please use Chrome or Edge.')
-      return
+      throw Error('Microphone access is unavailable. Please use Chrome or Edge.')
     }
 
     stream = await navigator.mediaDevices.getUserMedia({
@@ -79,6 +112,7 @@ async function startListening() {
 
     recorder.onstop = async () => {
       stream.getTracks().forEach(track => track.stop())
+      setRecorder(null)
 
       setMessage('Processing your voice... Please wait.')
 
@@ -116,10 +150,11 @@ async function startListening() {
 
       } catch (error) {
         setMessage(`Transcription failed: ${error.message}`)
-      }
+      } finally { setRecording(false) }
     }
 
     recorder.start()
+    setRecorder(recorder)
 
     setMessage('Listening! Speak now. Recording stops automatically after 10 seconds.')
 
@@ -134,6 +169,8 @@ async function startListening() {
       stream.getTracks().forEach(track => track.stop())
     }
 
+    setRecording(false)
+    setRecorder(null)
     setMessage(`Microphone error: ${error.message}`)
   }
 }
@@ -141,122 +178,89 @@ async function startListening() {
 
 
   function createOrder() {
-    const product = inventory.find(
-      item => item.id === Number(productId)
-    )
-
-    const customer = customers.find(
-      item => item.id === Number(customerId)
-    )
-
-    const qty = Number(quantity)
-
-    if (!product || !customer || qty < 1 || !Number.isInteger(qty)) {
-      setMessage('Please enter valid order details.')
-      return
-    }
-
-    if (product.stock < qty) {
-      setMessage('Insufficient stock! Please update inventory.')
-      return
-    }
-
-    const total = product.price * qty
-
-    const newOrder = {
-      id: Date.now(),
-      customer: customer.name,
-      product: product.name,
-      quantity: qty,
-      total,
-      payment: isPaid ? 'Paid' : 'Pending',
-      date: new Date().toLocaleDateString('en-IN'),
-    }
-
-    setOrders(previous => [newOrder, ...previous])
-
-    setInventory(previous =>
-      previous.map(item =>
-        item.id === product.id
-          ? { ...item, stock: item.stock - qty }
-          : item
-      )
-    )
-
-    if (!isPaid) {
-      setCustomers(previous =>
-        previous.map(item =>
-          item.id === customer.id
-            ? { ...item, due: item.due + total }
-            : item
-        )
-      )
-    }
-
-    const confirmation =
-      `Order confirmed. ${qty} ${product.name} for ${customer.name}. Total ${total} rupees.`
-
-    setMessage(confirmation)
-    speak(confirmation)
-    setQuantity(1)
-    setVoiceText('')
+    try {
+      const result = placeOrder(shop, customerId, productId, Number(quantity), isPaid)
+      if (!commit(result.shop)) return
+      const order = result.order
+      const confirmation = `Order confirmed. ${order.quantity} ${order.product} for ${order.customer}. Total ${order.total} rupees.`
+      setMessage(confirmation)
+      speak(confirmation)
+      setQuantity(1)
+      setVoiceText('')
+    } catch (error) { setMessage(error.message) }
   }
 
   function addStock(id) {
-    setInventory(previous =>
-      previous.map(item =>
-        item.id === id
-          ? { ...item, stock: item.stock + 10 }
-          : item
-      )
-    )
-
-    setMessage('10 units added to inventory.')
-  }
-  
-
-function addProduct(event) {
-  event.preventDefault()
-
-  const formData = new FormData(event.currentTarget)
-
-  const name = String(formData.get('name') || '').trim()
-  const price = Number(formData.get('price'))
-  const unit = String(formData.get('unit') || '').trim()
-  const stock = Number(formData.get('stock'))
-
-  if (!name || !unit || price < 0 || stock < 0 ||
-      !Number.isFinite(price) || !Number.isFinite(stock)) {
-    setMessage('Please enter valid product details.')
-    return
+    if (commit({...shop, inventory: inventory.map(item => item.id === id ? {...item, stock: item.stock + 10} : item)})) setMessage('10 units added to inventory.')
   }
 
-  setInventory(previous => [
-    ...previous,
-    {
-      id: Date.now(),
-      name,
-      price,
-      unit,
-      stock
-    }
-  ])
+  function productFields(event) {
+    const data = new FormData(event.currentTarget)
+    const name = String(data.get('name') || '').trim()
+    const unit = String(data.get('unit') || '').trim()
+    const price = Number(data.get('price'))
+    const stock = Number(data.get('stock'))
+    if (!name || !unit || !Number.isFinite(price) || price < 0 || !Number.isInteger(stock) || stock < 0) throw Error('Please enter valid product details.')
+    return { name, unit, price: money(price), stock }
+  }
 
-  setMessage(`${name} added to inventory.`)
-  setShowAddProduct(false)
-}
+  function addProduct(event) {
+    event.preventDefault()
+    try {
+      const product = {id: newId(), ...productFields(event)}
+      if (!commit({...shop, inventory: [...inventory, product]})) return
+      if (!inventory.length) setProductId(String(product.id))
+      setShowAddProduct(false)
+      setMessage(`${product.name} added successfully.`)
+    } catch (error) { setMessage(error.message) }
+  }
 
+  function editProduct(id) {
+    setEditingProduct(inventory.find(item => item.id === id))
+    setShowAddProduct(false)
+  }
 
-  function collectPayment(id) {
-    setCustomers(previous =>
-      previous.map(customer =>
-        customer.id === id
-          ? { ...customer, due: 0 }
-          : customer
-      )
-    )
+  function saveEditedProduct(event) {
+    event.preventDefault()
+    try {
+      const fields = productFields(event)
+      if (!commit({...shop, inventory: inventory.map(x => x.id === editingProduct.id ? {...x, ...fields} : x)})) return
+      setEditingProduct(null)
+      setMessage(`${fields.name} updated successfully.`)
+    } catch (error) { setMessage(error.message) }
+  }
 
-    setMessage('Customer payment marked as collected.')
+  function deleteProduct(id) {
+    const product = inventory.find(x => x.id === id)
+    if (!product || !window.confirm(`Remove ${product.name} from inventory? Past orders will remain saved.`)) return
+    const nextInventory = inventory.filter(x => x.id !== id)
+    if (!commit({...shop, inventory: nextInventory})) return
+    if (Number(productId) === id) setProductId(String(nextInventory[0]?.id ?? ''))
+    if (editingProduct?.id === id) setEditingProduct(null)
+    setMessage(`${product.name} removed.`)
+  }
+
+  function addCustomer(event) {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    const name = String(data.get('name') || '').trim()
+    const phone = String(data.get('phone') || '').trim()
+    if (!name) { setMessage('Please enter a customer name.'); return }
+    const customer = { id: newId(), name, phone, due: 0 }
+    if (!commit({...shop, customers: [...customers, customer]})) return
+    if (!customers.length) setCustomerId(String(customer.id))
+    setShowAddCustomer(false)
+    setMessage(`${name} added.`)
+  }
+
+  function collectPayment(event) {
+    event.preventDefault()
+    try {
+      const amount = Number(new FormData(event.currentTarget).get('amount'))
+      if (!commit(recordPayment(shop, payingCustomer.id, amount))) return
+      setPayingCustomer(null)
+      setMessage(`₹${amount} payment recorded.`)
+    } catch (error) { setMessage(error.message) }
   }
 
   const navigation = [
@@ -309,10 +313,11 @@ function addProduct(event) {
             <h2>{page}</h2>
           </div>
           <div className="language-tag">
-            🇮🇳 Hindi + English
+            🇮🇳 Multilingual voice
           </div>
         </header>
 
+        {storageWarning && <div className="message" role="alert">{storageWarning}</div>}
         {message && (
           <div className="message" role="status">
             {message}
@@ -363,6 +368,14 @@ function addProduct(event) {
               </div>
             </div>
 
+            <div className="section-card backup-panel">
+              <h3>Shop Data & Backup</h3>
+              <p>Records are saved in this browser. Download a backup before switching browsers or clearing site data.</p>
+              <div className="button-row">
+                <button className="secondary-button" onClick={downloadBackup}>Download Backup</button>
+                <label className="secondary-button file-button">Restore Backup<input type="file" accept=".json,application/json" onChange={restoreBackup} /></label>
+              </div>
+            </div>
             <div className="section-card">
               <h3>Recent Orders</h3>
 
@@ -408,8 +421,8 @@ function addProduct(event) {
 
             </div>
 
-            <button className="mic-button" onClick={startListening}>
-              🎤 Start Speaking
+            <button className="mic-button" disabled={recording && !recorder} onClick={recorder ? () => { if (recorder.state === 'recording') recorder.stop() } : startListening}>
+              {recorder ? '⏹ Stop & Transcribe' : recording ? 'Processing / starting…' : '🎤 Start Speaking'}
             </button>
 
             <label>Recognized Voice / Order Details</label>
@@ -482,7 +495,7 @@ function addProduct(event) {
 
       <button
         className="primary-button"
-        onClick={() => setShowAddProduct(true)}
+        onClick={() => { setEditingProduct(null); setShowAddProduct(true) }}
       >
         + Add Product
       </button>
@@ -530,6 +543,67 @@ function addProduct(event) {
       </form>
     )}
 
+{editingProduct && (
+  <form key={editingProduct.id} onSubmit={saveEditedProduct}>
+    <h3>Edit Product</h3>
+
+    <div className="form-grid">
+      <div className="field">
+        <label>Product Name</label>
+        <input
+          name="name"
+          defaultValue={editingProduct.name}
+          required
+        />
+      </div>
+
+      <div className="field">
+        <label>Price (₹)</label>
+        <input
+          name="price"
+          type="number"
+          min="0"
+          step="0.01"
+          defaultValue={editingProduct.price}
+          required
+        />
+      </div>
+
+      <div className="field">
+        <label>Unit</label>
+        <input
+          name="unit"
+          defaultValue={editingProduct.unit}
+          required
+        />
+      </div>
+
+      <div className="field">
+        <label>Stock</label>
+        <input
+          name="stock"
+          type="number"
+          min="0"
+          step="1"
+          defaultValue={editingProduct.stock}
+          required
+        />
+      </div>
+    </div>
+
+    <button type="submit" className="primary-button">
+      Save Changes
+    </button>
+
+    <button
+      type="button"
+      className="secondary-button"
+      onClick={() => setEditingProduct(null)}
+    >
+      Cancel
+    </button>
+  </form>
+)}
     <div className="table-wrap">
       <table>
         <thead>
@@ -542,26 +616,45 @@ function addProduct(event) {
           </tr>
         </thead>
 
+
         <tbody>
-          {inventory.map(item => (
-            <tr key={item.id}>
-              <td>{item.name}</td>
-              <td>₹{item.price}/{item.unit}</td>
-              <td>{item.stock} {item.unit}</td>
-              <td>
-                {item.stock <= 10 ? '⚠️ Low Stock' : '✅ Available'}
-              </td>
-              <td>
-                <button
-                  className="secondary-button"
-                  onClick={() => addStock(item.id)}
-                >
-                  + Add 10
-                </button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
+  {inventory.map(item => (
+    <tr key={item.id}>
+      <td>{item.name}</td>
+
+      <td>₹{item.price}/{item.unit}</td>
+
+      <td>{item.stock} {item.unit}</td>
+
+      <td>
+        {item.stock === 0
+          ? '❌ Out of Stock'
+          : item.stock <= 10
+          ? '⚠️ Low Stock'
+          : '✅ Available'}
+      </td>
+
+      <td>
+        <button
+          className="secondary-button"
+          onClick={() => addStock(item.id)}
+        >
+          + Add 10
+        </button>
+
+        <button
+          className="secondary-button"
+          onClick={() => editProduct(item.id)}
+          style={{ marginLeft: '8px' }}
+        >
+          ✏️ Edit
+        </button>
+        <button className="danger-button" onClick={() => deleteProduct(item.id)}>Delete</button>
+      </td>
+    </tr>
+  ))}
+</tbody>
+
       </table>
     </div>
   </section>
@@ -573,6 +666,20 @@ function addProduct(event) {
             <h2>📒 Customer Khata</h2>
             <p>Keep track of customer credit and pending payments.</p>
 
+            <button className="primary-button" onClick={() => setShowAddCustomer(true)}>+ Add Customer</button>
+            {showAddCustomer && <form onSubmit={addCustomer} className="inline-form">
+              <h3>New Customer</h3>
+              <div className="form-grid">
+                <div className="field"><label>Name</label><input name="name" required /></div>
+                <div className="field"><label>Phone (optional)</label><input name="phone" type="tel" /></div>
+              </div>
+              <div className="button-row"><button className="primary-button" type="submit">Save Customer</button><button className="secondary-button" type="button" onClick={() => setShowAddCustomer(false)}>Cancel</button></div>
+            </form>}
+            {payingCustomer && <form key={payingCustomer.id} onSubmit={collectPayment} className="inline-form">
+              <h3>Collect payment — {payingCustomer.name}</h3>
+              <div className="field"><label>Amount (₹)</label><input name="amount" type="number" min="0.01" max={payingCustomer.due} step="0.01" defaultValue={payingCustomer.due} required /></div>
+              <div className="button-row"><button className="primary-button" type="submit">Record Payment</button><button className="secondary-button" type="button" onClick={() => setPayingCustomer(null)}>Cancel</button></div>
+            </form>}
             {customers.map(customer => (
               <div className="customer-row" key={customer.id}>
                 <div>
@@ -588,20 +695,22 @@ function addProduct(event) {
                 {customer.due > 0 && (
                   <button
                     className="small-button"
-                    onClick={() => collectPayment(customer.id)}
+                    onClick={() => setPayingCustomer(customer)}
                   >
                     Collect
                   </button>
                 )}
               </div>
             ))}
+            <h3>Payment History</h3>
+            {payments.length === 0 ? <p className="empty-state">No payments recorded yet.</p> : payments.map(payment => <div className="order-row" key={payment.id}><div><strong>{payment.customer}</strong><p>{payment.date}</p></div><strong>₹{payment.amount}</strong></div>)}
           </section>
         )}
 
         {page === 'Order History' && (
           <section className="section-card">
             <h2>🧾 Order History</h2>
-            <p>All orders created during this session.</p>
+            <p>All saved orders and payment status.</p>
 
             {orders.length === 0 ? (
               <p className="empty-state">
@@ -612,6 +721,7 @@ function addProduct(event) {
                 <table>
                   <thead>
                     <tr>
+                      <th>Date</th>
                       <th>Customer</th>
                       <th>Product</th>
                       <th>Quantity</th>
@@ -623,11 +733,12 @@ function addProduct(event) {
                   <tbody>
                     {orders.map(order => (
                       <tr key={order.id}>
+                        <td>{order.date}</td>
                         <td>{order.customer}</td>
                         <td>{order.product}</td>
                         <td>{order.quantity}</td>
                         <td>₹{order.total}</td>
-                        <td>{order.payment}</td>
+                        <td>{order.payment}{order.outstanding > 0 && ` (₹${order.outstanding} due)`}</td>
                       </tr>
                     ))}
                   </tbody>

@@ -1,0 +1,20 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { seed, validShop, placeOrder, recordPayment, loadShop, STORAGE_KEY } from '../src/shop.js'
+test('seed and storage round trip', () => {
+  const shop = seed(); assert.ok(validShop(shop)); assert.deepEqual(loadShop({getItem: k => k === STORAGE_KEY ? JSON.stringify(shop) : null}).shop, shop)
+  assert.ok(loadShop({getItem: () => '{'}).warning)
+})
+test('credit order updates stock, due and history atomically', () => {
+  const {shop, order} = placeOrder(seed(),1,1,2,false,100,'30/11/2026')
+  assert.equal(order.total,120); assert.equal(shop.inventory[0].stock,48); assert.equal(shop.customers[0].due,370); assert.equal(order.outstanding,120); assert.ok(validShop(shop))
+})
+test('payment covers opening credit then oldest order', () => {
+  let {shop} = placeOrder(seed(),1,1,2,false,100,'30/11/2026')
+  shop = recordPayment(shop,1,300,101,'30/11/2026')
+  assert.equal(shop.customers[0].due,70); assert.equal(shop.orders[0].outstanding,70); assert.equal(shop.orders[0].payment,'Partially paid')
+  shop = recordPayment(shop,1,70,102,'30/11/2026'); assert.equal(shop.orders[0].payment,'Paid'); assert.equal(shop.customers[0].due,0); assert.equal(shop.payments.length,2); assert.ok(validShop(shop))
+})
+test('paid order leaves due unchanged; rejects invalid orders and payments', () => {
+  const {shop} = placeOrder(seed(),1,1,1,true,100,'30/11/2026'); assert.equal(shop.customers[0].due,250); assert.equal(shop.orders[0].payment,'Paid'); assert.throws(() => placeOrder(shop,1,1,999,false)); assert.throws(() => recordPayment(shop,1,251)); assert.throws(() => recordPayment(shop,1,0)); assert.throws(() => placeOrder(shop,1,1,1.5,false))
+})
