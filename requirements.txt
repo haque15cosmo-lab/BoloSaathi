@@ -1,0 +1,2 @@
+# Python dependencies are maintained in the backend directory.
+-r voice_server.py/requirements.txt
