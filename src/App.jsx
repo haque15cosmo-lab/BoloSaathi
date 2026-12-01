@@ -125,7 +125,7 @@ async function startListening() {
         formData.append('audio', audioBlob, 'recording.webm')
         formData.append('language', selectedLanguage)
         const response = await fetch(
-          'http://127.0.0.1:8000/transcribe',
+          `${(import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000').replace(/\/$/, '')}/transcribe`,
           {
             method: 'POST',
             body: formData
