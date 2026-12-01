@@ -537,3 +537,11 @@ td {
   .customer-row, .order-row { flex-wrap: wrap; }
   .section-heading { flex-wrap: wrap; }
 }
+
+/* Hosted demo accessibility and responsive refinements. */
+.voice-notice { font-size: 12px !important; line-height: 1.5; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid #167d62; outline-offset: 3px; }
+button:disabled { opacity: .65; cursor: not-allowed; }
+.nav-item:focus-visible { outline-color: #fff; }
+.customer-row strong, .order-row strong { overflow-wrap: anywhere; }
+@media (max-width: 420px) { .topbar { flex-wrap: wrap; gap: 10px; } .hero-emoji { display: none; } .stat-card h2 { font-size: 19px; overflow-wrap: anywhere; } .voice-section select, .voice-section input, .voice-section textarea { font-size: 16px; } }
