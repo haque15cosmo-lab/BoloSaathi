@@ -6,9 +6,9 @@ const initialInventory = [
   { id: 4, name: 'Sugar', price: 45, stock: 25, unit: 'kg' },
 ]
 const initialCustomers = [
-  { id: 1, name: 'Rahul Sharma', phone: '9876543210', due: 250 },
-  { id: 2, name: 'Amit Kumar', phone: '9876543211', due: 100 },
-  { id: 3, name: 'Priya Singh', phone: '9876543212', due: 0 },
+  { id: 1, name: 'Rahul Sharma', phone: '', due: 250 },
+  { id: 2, name: 'Amit Kumar', phone: '', due: 100 },
+  { id: 3, name: 'Priya Singh', phone: '', due: 0 },
 ]
 export const money = n => Math.round(n * 100) / 100
 export const newId = () => (lastId = Math.max(Date.now(), lastId + 1))
