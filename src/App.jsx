@@ -378,7 +378,7 @@ async function startListening() {
 
             <div className="section-card backup-panel">
               <h3>Shop Data & Backup</h3>
-              <p>Records are saved only in this browser, not in a shared cloud database. Download a backup before switching browsers, changing website addresses or clearing site data.</p>
+              <p>Records are saved only in this browser, not in a shared cloud database. Use sample data only; avoid real customer names, phone numbers and financial records. Download a backup before switching browsers, changing website addresses or clearing site data.</p>
               <div className="button-row">
                 <button className="secondary-button" onClick={downloadBackup}>Download Backup</button>
                 <label className="secondary-button file-button">Restore Backup<input type="file" accept=".json,application/json" onChange={restoreBackup} /></label>
@@ -413,7 +413,7 @@ async function startListening() {
               <span className="big-mic">🎙️</span>
               <h2>BoloSaathi Voice Assistant</h2>
               <p>Record a short voice note, then review and confirm your order manually.</p>
-              <p className="voice-notice">Audio is sent to the voice server for transcription. Free hosting may take longer on the first request. Avoid recording sensitive information.</p>
+              <p className="voice-notice">Audio is sent to the voice server for transcription. Use sample speech only, not private conversations or personal details. The application deletes temporary audio after processing; hosting infrastructure may retain technical logs. Free hosting may take longer on the first request.</p>
               
 <label htmlFor="speech-language">Select Speech Language</label>
 <select id="speech-language" disabled={recording}
@@ -759,7 +759,7 @@ async function startListening() {
         )}
 
         <footer className="app-footer">
-          BoloSaathi © 2026 | Your Shop, Your Voice, Your Saathi.
+          BoloSaathi © 2026 | Your Shop, Your Voice, Your Saathi. {' · '}<a href="https://github.com/haque15cosmo-lab/BoloSaathi/blob/master/PRIVACY.md" target="_blank" rel="noopener noreferrer">Demo privacy notice</a>
         </footer>
       </main>
     </div>
