@@ -13,6 +13,23 @@
 
 Originally developed as a Wispr × Scaler Round 2 hackathon prototype.
 
+## About BoloSaathi
+
+BoloSaathi is an independently developed, AI-assisted multilingual retail management prototype for Indian shopkeepers. It brings voice transcription, inventory, customer credit (khata), orders and payment tracking together in one browser-based application.
+
+**Developer:** [Aariz H.](https://github.com/haque15cosmo-lab) · [LinkedIn](https://www.linkedin.com/in/aariz-h-b294523a8/)
+
+## Project demonstrations
+
+- [Part 1 — raw project recording](https://youtube.com/shorts/2uEfHJtsn1Q)
+- [Part 2 — raw project recording](https://youtu.be/EcFzf-A9dBI)
+
+These are unedited technical demonstrations rather than professionally produced promotional material.
+
+## Public access and permissions
+
+Visitors may use the demo and view the public source code. Shop changes are stored in the current browser, not written back to GitHub or shared across visitors. Public GitHub visibility does not grant repository write access. Forks and proposed changes do not alter the original project unless an authorized maintainer accepts them. The public voice endpoint is not authenticated and is intended for non-sensitive sample audio only. See [PRIVACY.md](PRIVACY.md) and [SECURITY.md](SECURITY.md).
+
 ## Problem and solution
 
 Small shopkeepers often juggle paper stock lists, informal customer-credit ledgers and manual order entry. BoloSaathi brings these tasks into a single browser-based dashboard with multilingual speech transcription and explicit human confirmation of transactions.
