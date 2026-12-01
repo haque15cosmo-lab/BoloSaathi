@@ -99,7 +99,7 @@ BoloSaathi/
 ```powershell
 npm ci
 node --test tests/shop.test.mjs
-npm run build
+npm run build # automatically runs shop tests first
 python -m py_compile voice_server.py/app.py
 docker compose config --quiet
 ```
@@ -141,4 +141,4 @@ Voice capture does not automatically parse products or execute transactions. Hin
 
 ## Project policies
 
-See [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md), [CHANGELOG.md](CHANGELOG.md) and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). No open-source licence has been selected; public visibility does not grant permission to redistribute the project.
+See [PRIVACY.md](PRIVACY.md), [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md), [CHANGELOG.md](CHANGELOG.md) and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). No open-source licence has been selected; public visibility does not grant permission to redistribute the project.
