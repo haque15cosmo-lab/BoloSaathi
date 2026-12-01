@@ -1,6 +1,35 @@
-# BoloSaathi — Round 2
+# BoloSaathi — Your Smart Shop Partner
 
 A voice-assisted shop-management prototype for Indian shopkeepers. React + Vite frontend, FastAPI + Faster-Whisper backend. Existing English, Hindi, Bengali, Urdu and automatic speech-language selection are preserved. Transcripts are reviewed manually before saving orders.
+
+## Live hosted demo
+
+- Website: https://bolosaathi.onrender.com
+- Voice API: https://bolosaathi-voice.onrender.com/docs
+- Health endpoint: https://bolosaathi-voice.onrender.com/health
+
+Render hosts the React static site and Python voice service separately. HTTPS enables microphone access in supported browsers. The free voice service may sleep, take time to wake, or encounter memory limits. This is a demonstration, not an uptime-guaranteed production service. No laptop or local Docker installation is necessary to use the hosted version.
+
+## Run locally without Docker
+
+With Node.js (24 recommended) and Python 3.12 installed, open two terminals in the repository root.
+
+Frontend:
+
+```powershell
+npm ci
+npm run dev
+```
+
+Backend:
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r voice_server.py/requirements.txt
+.\.venv\Scripts\python.exe -m uvicorn app:app --app-dir voice_server.py --host 127.0.0.1 --port 8000
+```
+
+Open http://localhost:5173 and keep both terminals running.
 
 ## Run using Docker Desktop
 
@@ -23,7 +52,7 @@ Open http://localhost:5173. Voice API documentation: http://127.0.0.1:8000/docs.
 
 ## Storage and limitations
 
-The prototype saves records to localStorage in the browser, under a single key. Records survive refreshing and restarting Docker when opened in the same browser profile and URL. They are not synced across browsers or devices. Clearing site data removes records; download regular backups. The initial products and customers are sample data. Previously unsaved in-memory records cannot be recovered from the source ZIP. This is a single-user local prototype, not a production database or authenticated service. Speech transcription accuracy varies by language, accent and audio quality. Orders still require manual review and confirmation.
+The prototype saves records to localStorage in the browser, under a single key. Records survive refreshing and restarting Docker when opened in the same browser profile and URL. They are not synced across browsers or devices. Clearing site data removes records; download regular backups. The initial products and customers are sample data. Previously unsaved in-memory records cannot be recovered from the source ZIP. The hosted demo is also a single-browser prototype, not a production database or authenticated service. To migrate existing records from localhost to the hosted website, download a backup from the old address and restore it on the new address. Speech transcription accuracy varies by language, accent and audio quality. Orders still require manual review and confirmation.
 
 ## Verification
 
@@ -31,11 +60,16 @@ The prototype saves records to localStorage in the browser, under a single key. 
 node --test tests/shop.test.mjs
 ```
 
-Four automated business-logic tests cover saving/loading, stock deduction, credit sales, partial and full payment allocation, and rejecting invalid transactions. JSX syntax was checked. The full Docker deployment and microphone flow must be verified on the target computer.
+Four automated business-logic tests cover saving/loading, stock deduction, credit sales, partial and full payment allocation, and rejecting invalid transactions. JSX syntax was checked. The full Docker deployment and microphone flow must be verified on the target computer or hosted website. The live health endpoint verifies server readiness, not transcription accuracy.
 
 ## Environment variables and API keys
 
-None are required for the current prototype. The frontend calls `http://127.0.0.1:8000/transcribe`; both services run locally. Docker Desktop, available ports 5173 and 8000, a modern browser, microphone permission, and initial internet access to download build dependencies and model weights are required. The `whisper-cache` Docker volume retains downloaded weights. No paid speech API is used.
+- `VITE_API_BASE_URL`: frontend build-time backend URL; hosted value is `https://bolosaathi-voice.onrender.com`. If omitted, defaults to `http://127.0.0.1:8000`.
+- `CORS_ORIGINS`: optional comma-separated additional allowed frontend origins on the backend.
+- No paid speech API or API key is required. Local Docker retains model weights in the `whisper-cache` volume.
+- Render static site: branch `master`, build `npm ci && npm run build`, publish `dist`, Node 24.22.3.
+- Render voice service: branch `master`, Dockerfile.backend, port 8000, free plan, Singapore.
+- Audio is uploaded to the backend, processed in a temporary file and deleted after processing. Requests are limited to 8 MB of audio; only one transcription runs at a time. CORS is not authentication. Do not submit confidential audio or use this public demo for sensitive shop data.
 
 ## Architecture
 
@@ -51,4 +85,4 @@ Browser MediaRecorder → FastAPI `/transcribe` → Faster-Whisper tiny (CPU, in
 
 ## Prototype boundaries
 
-Voice capture does not automatically parse products or execute transactions. Hindi and Urdu accuracy remains variable. No cloud sync, GST invoicing, payment gateway or production authentication is implemented. Customer records and audio should be treated as sensitive data. Do not publish personal shop data or backup files.
+Voice capture does not automatically parse products or execute transactions. Hindi, Bengali and Urdu accuracy remains variable. No cloud sync, GST invoicing, payment gateway or production authentication is implemented. Customer records and audio should be treated as sensitive data. Do not publish personal shop data or backup files.
