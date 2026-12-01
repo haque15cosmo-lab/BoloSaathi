@@ -1,5 +1,22 @@
 # BoloSaathi — Your Smart Shop Partner
 
+**Your Shop. Your Voice. Your Saathi.**
+
+![Project status](https://img.shields.io/badge/status-hosted%20prototype-167d62)
+![Python](https://img.shields.io/badge/Python-3.12-3776AB)
+![Node.js](https://img.shields.io/badge/Node.js-24-339933)
+![React](https://img.shields.io/badge/frontend-React-61DAFB)
+![FastAPI](https://img.shields.io/badge/API-FastAPI-009688)
+[![CI](https://github.com/haque15cosmo-lab/BoloSaathi/actions/workflows/ci.yml/badge.svg)](https://github.com/haque15cosmo-lab/BoloSaathi/actions/workflows/ci.yml)
+
+**[Live application](https://bolosaathi.onrender.com) · [API documentation](https://bolosaathi-voice.onrender.com/docs) · [Deployment guide](docs/DEPLOYMENT.md)**
+
+Originally developed as a Wispr × Scaler Round 2 hackathon prototype.
+
+## Problem and solution
+
+Small shopkeepers often juggle paper stock lists, informal customer-credit ledgers and manual order entry. BoloSaathi brings these tasks into a single browser-based dashboard with multilingual speech transcription and explicit human confirmation of transactions.
+
 A voice-assisted shop-management prototype for Indian shopkeepers. React + Vite frontend, FastAPI + Faster-Whisper backend. Existing English, Hindi, Bengali, Urdu and automatic speech-language selection are preserved. Transcripts are reviewed manually before saving orders.
 
 ## Live hosted demo
@@ -54,13 +71,40 @@ Open http://localhost:5173. Voice API documentation: http://127.0.0.1:8000/docs.
 
 The prototype saves records to localStorage in the browser, under a single key. Records survive refreshing and restarting Docker when opened in the same browser profile and URL. They are not synced across browsers or devices. Clearing site data removes records; download regular backups. The initial products and customers are sample data. Previously unsaved in-memory records cannot be recovered from the source ZIP. The hosted demo is also a single-browser prototype, not a production database or authenticated service. To migrate existing records from localhost to the hosted website, download a backup from the old address and restore it on the new address. Speech transcription accuracy varies by language, accent and audio quality. Orders still require manual review and confirmation.
 
+## Repository structure
+
+```text
+BoloSaathi/
+├── src/                     React UI and shop business logic
+├── public/                  Website assets
+├── voice_server.py/         FastAPI and Whisper backend
+│   ├── app.py
+│   └── requirements.txt
+├── tests/                   Shop business-logic tests
+├── docs/DEPLOYMENT.md        Hosting and acceptance checklist
+├── .github/workflows/ci.yml Automated verification
+├── Dockerfile.frontend
+├── Dockerfile.backend
+├── docker-compose.yml
+├── package.json
+├── requirements.txt
+├── .env.example
+├── SECURITY.md
+├── CONTRIBUTING.md
+└── CHANGELOG.md
+```
+
 ## Verification
 
 ```powershell
+npm ci
 node --test tests/shop.test.mjs
+npm run build
+python -m py_compile voice_server.py/app.py
+docker compose config --quiet
 ```
 
-Four automated business-logic tests cover saving/loading, stock deduction, credit sales, partial and full payment allocation, and rejecting invalid transactions. JSX syntax was checked. The full Docker deployment and microphone flow must be verified on the target computer or hosted website. The live health endpoint verifies server readiness, not transcription accuracy.
+Four automated business-logic tests cover saving/loading, stock deduction, credit sales, partial and full payment allocation, and rejecting invalid transactions. GitHub Actions is configured to run build, business tests, Python syntax and Compose validation; consult the Actions tab for actual results. The full Docker deployment and microphone flow must be verified on the target computer or hosted website. The live health endpoint verifies server readiness, not transcription accuracy.
 
 ## Environment variables and API keys
 
@@ -86,3 +130,15 @@ Browser MediaRecorder → FastAPI `/transcribe` → Faster-Whisper tiny (CPU, in
 ## Prototype boundaries
 
 Voice capture does not automatically parse products or execute transactions. Hindi, Bengali and Urdu accuracy remains variable. No cloud sync, GST invoicing, payment gateway or production authentication is implemented. Customer records and audio should be treated as sensitive data. Do not publish personal shop data or backup files.
+
+## Roadmap
+
+- Verify hosted microphone transcription and mobile usability.
+- Improve Hindi, Bengali and Urdu transcription using representative test audio.
+- Introduce authenticated, tenant-isolated cloud storage and database backups.
+- Add product matching suggestions with explicit confirmation.
+- Evaluate production monitoring, abuse protection and reliable hosting capacity.
+
+## Project policies
+
+See [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md), [CHANGELOG.md](CHANGELOG.md) and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). No open-source licence has been selected; public visibility does not grant permission to redistribute the project.
