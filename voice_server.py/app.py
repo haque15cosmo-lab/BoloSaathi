@@ -26,6 +26,7 @@ print("BoloSaathi voice server is ready!")
 inference_lock = asyncio.Lock()
 
 
+@app.head("/")
 @app.get("/")
 @app.get("/health")
 def home():
@@ -62,8 +63,8 @@ async def transcribe(audio: UploadFile = File(...), language: str = Form("auto")
             return await run_in_threadpool(recognize, temp_path, language)
     except HTTPException:
         raise
-    except Exception:
-        logger.exception("Speech transcription failed")
+    except Exception as exc:
+        logger.warning("Speech transcription failed (%s)", type(exc).__name__)
         raise HTTPException(422, "Could not transcribe audio. Please record again.")
     finally:
         await audio.close()
