@@ -128,14 +128,15 @@ async function startListening() {
           `${(import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000').replace(/\/$/, '')}/transcribe`,
           {
             method: 'POST',
-            body: formData
+            body: formData,
+            signal: AbortSignal.timeout(120000)
           }
         )
 
-        const result = await response.json()
+        const result = await response.json().catch(() => ({}))
 
         if (!response.ok || result.error) {
-          throw new Error(result.error || 'Transcription failed.')
+          throw new Error(result.detail || result.error || (response.status >= 500 ? 'Voice server is waking up or busy. Please try again shortly.' : 'Transcription failed.'))
         }
 
         if (!result.text || !result.text.trim()) {
@@ -149,10 +150,16 @@ async function startListening() {
         )
 
       } catch (error) {
-        setMessage(`Transcription failed: ${error.message}`)
+        setMessage(error.name === 'TimeoutError' ? 'Voice server took too long. Please try again.' : `Transcription failed: ${error.message}`)
       } finally { setRecording(false) }
     }
 
+    recorder.onerror = () => {
+      stream.getTracks().forEach(track => track.stop())
+      setRecorder(null)
+      setRecording(false)
+      setMessage('Audio recording failed. Please try again.')
+    }
     recorder.start()
     setRecorder(recorder)
 
@@ -186,6 +193,7 @@ async function startListening() {
       setMessage(confirmation)
       speak(confirmation)
       setQuantity(1)
+      setIsPaid(false)
       setVoiceText('')
     } catch (error) { setMessage(error.message) }
   }
@@ -302,7 +310,7 @@ async function startListening() {
 
         <div className="sidebar-footer">
           <span>🫶 Made for Indian Shopkeepers</span>
-          <small>BoloSaathi • Round 2</small>
+          <small>BoloSaathi • Voice-powered prototype</small>
         </div>
       </aside>
 
@@ -321,7 +329,7 @@ async function startListening() {
         {message && (
           <div className="message" role="status">
             {message}
-            <button onClick={() => setMessage('')}>✕</button>
+            <button aria-label="Dismiss notification" onClick={() => setMessage('')}>✕</button>
           </div>
         )}
 
@@ -370,7 +378,7 @@ async function startListening() {
 
             <div className="section-card backup-panel">
               <h3>Shop Data & Backup</h3>
-              <p>Records are saved in this browser. Download a backup before switching browsers or clearing site data.</p>
+              <p>Records are saved only in this browser, not in a shared cloud database. Download a backup before switching browsers, changing website addresses or clearing site data.</p>
               <div className="button-row">
                 <button className="secondary-button" onClick={downloadBackup}>Download Backup</button>
                 <label className="secondary-button file-button">Restore Backup<input type="file" accept=".json,application/json" onChange={restoreBackup} /></label>
@@ -404,10 +412,11 @@ async function startListening() {
             <div className="voice-heading">
               <span className="big-mic">🎙️</span>
               <h2>BoloSaathi Voice Assistant</h2>
-              <p>Speak naturally. Let BoloSaathi help manage your orders.</p>
+              <p>Record a short voice note, then review and confirm your order manually.</p>
+              <p className="voice-notice">Audio is sent to the voice server for transcription. Free hosting may take longer on the first request. Avoid recording sensitive information.</p>
               
-<label>Select Speech Language</label>
-<select
+<label htmlFor="speech-language">Select Speech Language</label>
+<select id="speech-language" disabled={recording}
   value={selectedLanguage}
   onChange={event => setSelectedLanguage(event.target.value)}
 >
@@ -425,8 +434,8 @@ async function startListening() {
               {recorder ? '⏹ Stop & Transcribe' : recording ? 'Processing / starting…' : '🎤 Start Speaking'}
             </button>
 
-            <label>Recognized Voice / Order Details</label>
-            <textarea
+            <label htmlFor="voice-text">Recognized Voice / Order Details</label>
+            <textarea id="voice-text"
               value={voiceText}
               onChange={event => setVoiceText(event.target.value)}
               placeholder="Example: Rahul ko 2 kilo chawal dena..."
@@ -434,8 +443,8 @@ async function startListening() {
 
             <h3>Confirm Order Details</h3>
 
-            <label>Customer</label>
-            <select
+            <label htmlFor="order-customer">Customer</label>
+            <select id="order-customer"
               value={customerId}
               onChange={event => setCustomerId(event.target.value)}
             >
@@ -446,8 +455,8 @@ async function startListening() {
               ))}
             </select>
 
-            <label>Product</label>
-            <select
+            <label htmlFor="order-product">Product</label>
+            <select id="order-product"
               value={productId}
               onChange={event => setProductId(event.target.value)}
             >
@@ -458,8 +467,8 @@ async function startListening() {
               ))}
             </select>
 
-            <label>Quantity</label>
-            <input
+            <label htmlFor="order-quantity">Quantity</label>
+            <input id="order-quantity"
               type="number"
               min="1"
               value={quantity}
@@ -478,6 +487,7 @@ async function startListening() {
             <button
               className="primary-button full-button"
               onClick={createOrder}
+              disabled={recording || !customers.length || !inventory.length}
             >
               ✓ Confirm & Save Order
             </button>
