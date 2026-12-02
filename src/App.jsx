@@ -140,13 +140,20 @@ async function startListening() {
         }
 
         if (!result.text || !result.text.trim()) {
-          setMessage('No speech detected. Please try again.')
+          setVoiceText('')
+          setMessage(result.warning || 'No speech detected. Please try again.')
           return
         }
 
         setVoiceText(result.text)
+        const languageNames = { en: 'English', hi: 'Hindi', bn: 'Bengali', ur: 'Urdu' }
+        const mode = selectedLanguage === 'hinglish'
+          ? 'Hinglish (experimental)'
+          : selectedLanguage === 'auto'
+            ? `Detected: ${languageNames[result.language] || result.language}`
+            : languageNames[selectedLanguage] || selectedLanguage
         setMessage(
-          `Voice captured! Detected language: ${result.language}. Please confirm your order details.`
+          `Voice captured! ${mode}. ${result.warning || 'Please review and confirm your order details.'}`
         )
 
       } catch (error) {
@@ -425,7 +432,9 @@ async function startListening() {
   <option value="bn">Bengali (বাংলা)</option>
   <option value="en">English</option>
   <option value="ur">Urdu (اردو)</option>
+  <option value="hinglish">Hinglish (Hindi + English)</option>
 </select>
+<p className="voice-notice">Use a specific language for short phrases. Hinglish is experimental and may use mixed scripts. Automatic Detection asks you to choose a language when the model is uncertain. Always review the transcript.</p>
 
 
             </div>

@@ -11,7 +11,13 @@ from faster_whisper import WhisperModel
 app = FastAPI(title="BoloSaathi Voice Server", version="1.0.0")
 logger = logging.getLogger(__name__)
 MAX_AUDIO_BYTES = 8 * 1024 * 1024
-LANGUAGES = {"auto", "en", "hi", "bn", "ur"}
+LANGUAGES = {"auto", "en", "hi", "bn", "ur", "hinglish"}
+AUTO_LANGUAGES = {"en", "hi", "bn", "ur"}
+AUTO_MIN_CONFIDENCE = 0.55
+LANGUAGE_PROMPTS = {
+    "hi": "दुकान, ग्राहक, चावल, आटा, दूध, चीनी, किलो, रुपये, उधार।",
+    "hinglish": "Hindi-English conversation, shop orders, milk, rice, kilo, packet, rupees, payment.",
+}
 origins = ["http://localhost:5173", "http://127.0.0.1:5173",
            "https://bolosaathi.onrender.com"]
 origins.extend(x.strip() for x in os.getenv("CORS_ORIGINS", "").split(",") if x.strip())
@@ -34,11 +40,47 @@ def home():
 
 
 def recognize(path, language):
-    segments, info = model.transcribe(
-        path, language=None if language == "auto" else language,
-        beam_size=3, vad_filter=True)
-    return {"text": " ".join(s.text.strip() for s in segments).strip(),
-            "language": info.language}
+    # Whisper has no dedicated Hinglish language code. Hindi plus a short
+    # code-switching context is an experimental decoding mode, not a translator.
+    selected = None if language == "auto" else ("hi" if language == "hinglish" else language)
+    options = {
+        "language": selected,
+        "task": "transcribe",
+        "beam_size": 3,
+        "vad_filter": True,
+    }
+    if language in LANGUAGE_PROMPTS:
+        options["initial_prompt"] = LANGUAGE_PROMPTS[language]
+        options["condition_on_previous_text"] = False
+    segments, info = model.transcribe(path, **options)
+    confidence = float(info.language_probability) if language == "auto" else None
+    # Do not substitute a guessed language or invented words for uncertain audio.
+    if language == "auto" and (
+        info.language not in AUTO_LANGUAGES or confidence < AUTO_MIN_CONFIDENCE
+    ):
+        return {
+            "text": "",
+            "language": info.language,
+            "language_probability": confidence,
+            "requested_language": language,
+            "warning": "Automatic language detection is uncertain. Select English, Hindi, Bengali, Urdu or Hinglish and record again.",
+        }
+    text = " ".join(s.text.strip() for s in segments).strip()
+    result = {
+        "text": text,
+        "language": info.language,
+        "language_probability": confidence,
+        "requested_language": language,
+    }
+    # A Hindi-only recording should normally contain Devanagari. Do not
+    # silently replace an English-looking output with fabricated Hindi.
+    if text and language in {"hi", "auto"} and info.language == "hi" and not any(
+        "\u0900" <= char <= "\u097f" for char in text
+    ):
+        result["warning"] = (
+            "Hindi output contains no Devanagari. Review the text; select Hindi or Hinglish and retry if needed."
+        )
+    return result
 
 
 @app.post("/transcribe")

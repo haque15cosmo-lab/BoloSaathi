@@ -30,11 +30,16 @@ These are unedited technical demonstrations rather than professionally produced 
 
 Visitors may use the demo and view the public source code. Shop changes are stored in the current browser, not written back to GitHub or shared across visitors. Public GitHub visibility does not grant repository write access. Forks and proposed changes do not alter the original project unless an authorized maintainer accepts them. The public voice endpoint is not authenticated and is intended for non-sensitive sample audio only. See [PRIVACY.md](PRIVACY.md) and [SECURITY.md](SECURITY.md).
 
+
+## Speech language options
+
+English, Hindi, Bengali, Urdu, Hinglish (experimental) and Automatic Detection. The backend explicitly requests transcription, not translation. Hindi and Hinglish use short vocabulary context; Hinglish maps to Hindi decoding because Whisper has no separate Hinglish code. Output may contain mixed scripts and is not guaranteed to be Romanised. Automatic Detection accepts the four supported Whisper language codes and requests manual selection when model confidence is below 0.55 or the detected language is unsupported. This is a heuristic, not a calibrated accuracy guarantee; mixed speech can still be misidentified. Review every transcript before confirming an order.
+
 ## Problem and solution
 
 Small shopkeepers often juggle paper stock lists, informal customer-credit ledgers and manual order entry. BoloSaathi brings these tasks into a single browser-based dashboard with multilingual speech transcription and explicit human confirmation of transactions.
 
-A voice-assisted shop-management prototype for Indian shopkeepers. React + Vite frontend, FastAPI + Faster-Whisper backend. Existing English, Hindi, Bengali, Urdu and automatic speech-language selection are preserved. Transcripts are reviewed manually before saving orders.
+A voice-assisted shop-management prototype for Indian shopkeepers. React + Vite frontend, FastAPI + Faster-Whisper backend. English, Hindi, Bengali, Urdu, experimental Hinglish and automatic speech-language selection are available. Transcripts are reviewed manually before saving orders.
 
 ## Live hosted demo
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-02 — Speech-language handling update
+
+- Added experimental Hinglish selection with Hindi-English vocabulary context.
+- Explicitly requested transcription and added Hindi decoding context.
+- Added uncertain/unsupported Auto Detect fallback and a Hindi script warning.
+- Preserved the lightweight Tiny model and existing explicit English, Bengali and Urdu decoding settings.
+- Accuracy and mixed-script output still require live speech validation.
+
 ## 2026-12-01 — Hosted prototype
 
 - Created Render static website and Whisper voice service.
