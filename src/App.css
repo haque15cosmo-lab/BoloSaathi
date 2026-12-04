@@ -572,3 +572,5 @@ body { background: #f5f7f2; }
 .stat-card > span { display:inline-flex; padding:10px; background:#edf5eb; border-radius:12px; }
 @media(max-width:700px){ .hero { min-height:250px; } .hero > div:first-child {max-width:78%;} .hero-trolley {width:100%; opacity:.6;} .hero::after {background:linear-gradient(90deg,#124d39 10%,#124d39e0 40%,#124d3940);} .topbar-controls{justify-content:flex-start;} .welcome-sound {margin-left:0;} }
 @media(max-width:420px){.hero > div:first-child{max-width:100%;}.hero-trolley{opacity:.35;}.hero::after{background:#124d3980;}}
+
+.retail-watermark {position:absolute;right:18px;bottom:16px;z-index:2;color:white;background:#123f32cc;border:1px solid #ffffff66;border-radius:8px;padding:7px 13px;letter-spacing:.06em;font-weight:800;font-size:clamp(16px,2vw,25px);pointer-events:none;}
