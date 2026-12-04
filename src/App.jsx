@@ -225,6 +225,7 @@ async function startListening() {
         }
 
         setVoiceText(result.text)
+        if (result.review_required) { setMessage('Low recognition confidence. Please correct the transcript before saving.'); return }
         setMessage(
           `Voice captured! ${selectedLanguage === 'hinglish' ? 'Roman Hindi / Hinglish' : 'Language: ' + result.language}. Please review the transcription before saving any changes.`
         )
