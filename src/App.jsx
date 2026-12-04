@@ -4,6 +4,14 @@ import './App.css'
 
 import { STORAGE_KEY, loadShop, validShop, newId, money, placeOrder, recordPayment } from './shop.js'
 
+const FOOD_PHOTOS = { 'rice': 'rice.webp', 'wheat flour': 'wheat-flour.webp', 'atta': 'wheat-flour.webp', 'milk': 'milk.webp', 'sugar': 'sugar.webp' }
+
+function ProductPicture({name}) {
+  const path = FOOD_PHOTOS[name.trim().toLowerCase()]
+  const [failed, setFailed] = useState(false)
+  return <span className="product-picture">{path && !failed ? <img src={'/' + path} alt={name} loading="lazy" onError={() => setFailed(true)} /> : <span aria-label="No product photo available">📦</span>}</span>
+}
+
 function App() {
   const [page, setPage] = useState('Dashboard')
   const [loaded] = useState(() => loadShop(window.localStorage))
@@ -432,6 +440,17 @@ async function startListening() {
               </div>
             </div>
 
+            <div className="section-card grocery-gallery">
+              <div className="section-heading"><div><h2>Shop shelves</h2><p>Current inventory and prices</p></div><button className="secondary-button" onClick={() => setPage('Inventory')}>View inventory</button></div>
+              <div className="grocery-grid">
+                {inventory.slice(0, 8).map(item => <article className="grocery-tile" key={item.id}>
+                  <ProductPicture key={item.name} name={item.name} />
+                  <strong>{item.name}</strong>
+                  <span>₹{item.price}/{item.unit}</span>
+                  <small>{item.stock} {item.unit} in stock</small>
+                </article>)}
+              </div>
+            </div>
             <div className="section-card backup-panel">
               <h3>Shop Data & Backup</h3>
               <p>Records are saved only in this browser, not in a shared cloud database. Use sample data only; avoid real customer names, phone numbers and financial records. Download a backup before switching browsers, changing website addresses or clearing site data.</p>
@@ -688,7 +707,7 @@ async function startListening() {
         <tbody>
   {inventory.map(item => (
     <tr key={item.id}>
-      <td>{item.name}</td>
+      <td><div className="product-cell"><ProductPicture key={item.name} name={item.name} /><strong>{item.name}</strong></div></td>
 
       <td>₹{item.price}/{item.unit}</td>
 
