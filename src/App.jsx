@@ -115,6 +115,8 @@ async function startListening() {
   if (recording) return
   let stream
   setRecording(true)
+  setVoiceText('')
+  window.speechSynthesis?.cancel()
 
   try {
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -122,7 +124,7 @@ async function startListening() {
     }
 
     stream = await navigator.mediaDevices.getUserMedia({
-      audio: true
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
     })
 
     if (!window.MediaRecorder) {
@@ -175,7 +177,7 @@ async function startListening() {
 
         setVoiceText(result.text)
         setMessage(
-          `Voice captured! Detected language: ${result.language}. Please confirm your order details.`
+          `Voice captured! ${selectedLanguage === 'hinglish' ? 'Roman Hindi / Hinglish' : 'Language: ' + result.language}. Please review the transcription and confirm your order details.`
         )
 
       } catch (error) {
@@ -294,9 +296,15 @@ async function startListening() {
     event.preventDefault()
     try {
       const amount = Number(new FormData(event.currentTarget).get('amount'))
-      if (!commit(recordPayment(shop, payingCustomer.id, amount))) return
+      const next = recordPayment(shop, payingCustomer.id, amount)
+      if (!commit(next)) return
+      const balance = next.customers.find(customer => customer.id === payingCustomer.id).due
+      const confirmation = balance === 0
+        ? `Payment of ${amount} rupees received from ${payingCustomer.name}. Khata fully settled. Thank you.`
+        : `Payment of ${amount} rupees received from ${payingCustomer.name}. Remaining balance is ${balance} rupees.`
       setPayingCustomer(null)
-      setMessage(`₹${amount} payment recorded.`)
+      setMessage(confirmation)
+      if (soundEnabled && !recording) { playChime(); speak(confirmation) }
     } catch (error) { setMessage(error.message) }
   }
 
@@ -469,7 +477,7 @@ async function startListening() {
   onChange={event => setSelectedLanguage(event.target.value)}
 >
   <option value="auto">Automatic Detection</option>
-  <option value="hinglish">Hinglish (Hindi + English, experimental)</option>
+  <option value="hinglish">Hinglish (Roman Hindi + English, experimental)</option>
   <option value="hi">Hindi (हिन्दी · देवनागरी)</option>
   <option value="bn">Bengali (বাংলা লিপি)</option>
   <option value="en">English</option>
@@ -487,7 +495,8 @@ async function startListening() {
             <textarea id="voice-text"
               value={voiceText}
               onChange={event => setVoiceText(event.target.value)}
-              placeholder="Example: Rahul ko 2 kilo chawal dena..."
+              placeholder={selectedLanguage === 'hi' ? 'राहुल को दो किलो चावल देना।' : selectedLanguage === 'bn' ? 'রাহুলকে দুই কেজি চাল দিন।' : selectedLanguage === 'ur' ? 'راہل کو دو کلو چاول دیں۔' : selectedLanguage === 'en' ? 'Give Rahul two kilos of rice.' : 'Rahul ko 2 kilo chawal dena...'}
+              dir="auto"
             />
 
             <h3>Confirm Order Details</h3>
