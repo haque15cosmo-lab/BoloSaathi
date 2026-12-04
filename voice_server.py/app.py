@@ -9,7 +9,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from faster_whisper import WhisperModel
 
-app = FastAPI(title="BoloSaathi Voice Server", version="2.2.0")
+app = FastAPI(title="BoloSaathi Voice Server", version="2.3.0")
 logger = logging.getLogger(__name__)
 MAX_AUDIO_BYTES = 8 * 1024 * 1024
 LANGUAGES = {"auto", "en", "hi", "bn", "ur", "hinglish"}
@@ -31,7 +31,7 @@ inference_lock = asyncio.Lock()
 @app.get("/")
 @app.get("/health")
 def home():
-    return {"status": "ok", "version": "2.2.0", "languages": sorted(LANGUAGES), "message": "BoloSaathi voice server is running"}
+    return {"status": "ok", "version": "2.3.0", "languages": sorted(LANGUAGES), "message": "BoloSaathi voice server is running"}
 
 
 SCRIPT_RANGES = {"hi": (0x0900, 0x097F), "bn": (0x0980, 0x09FF), "ur": (0x0600, 0x06FF)}
@@ -101,16 +101,17 @@ def matches_script(text, language):
 
 
 def recognize(path, language):
-    forced = None if language in {"auto", "hinglish"} else language
+    forced = "hi" if language == "hinglish" else (None if language == "auto" else language)
     segments, info = model.transcribe(
         path, language=forced, task="transcribe",
         initial_prompt=PROMPTS.get(language),
-        beam_size=3, vad_filter=True, condition_on_previous_text=False,
-        temperature=0.0)
+        beam_size=5, vad_filter=True, vad_parameters={"min_silence_duration_ms": 500},
+        condition_on_previous_text=False, temperature=0.0)
     text = unicodedata.normalize("NFC", " ".join(s.text.strip() for s in segments).strip())
     if language == "hinglish":
         text = roman_hinglish(text)
-    if text and not matches_script(text, language):
+    effective_language = info.language if language == "auto" else language
+    if text and not matches_script(text, effective_language):
         return {"text": "", "language": language, "warning": "Speech recognition returned the wrong script. Please repeat clearly in the selected language, or choose Hinglish for mixed Hindi and English."}
     return {"text": text, "language": info.language, "requested_language": language}
 
