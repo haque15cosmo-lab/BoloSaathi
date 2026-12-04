@@ -12,6 +12,30 @@ function App() {
   const { inventory, customers, orders, payments } = shop
   const [showAddCustomer, setShowAddCustomer] = useState(false)
   const [payingCustomer, setPayingCustomer] = useState(null)
+  const [soundEnabled, setSoundEnabled] = useState(false)
+  function playChime() {
+    try {
+      const AudioContext = window.AudioContext || window.webkitAudioContext
+      if (!AudioContext) return
+      const ctx = new AudioContext()
+      ctx.resume().then(() => {
+        const start = ctx.currentTime
+        ;[523.25, 659.25, 783.99].forEach((frequency, i) => {
+          const tone = ctx.createOscillator()
+          const volume = ctx.createGain()
+          tone.type = 'sine'
+          tone.frequency.value = frequency
+          volume.gain.setValueAtTime(0, start + i * .11)
+          volume.gain.linearRampToValueAtTime(.07, start + i * .11 + .025)
+          volume.gain.exponentialRampToValueAtTime(.001, start + i * .11 + .22)
+          tone.connect(volume).connect(ctx.destination)
+          tone.start(start + i * .11)
+          tone.stop(start + i * .11 + .24)
+        })
+        window.setTimeout(() => { ctx.close().catch(() => {}) }, 700)
+      }).catch(() => ctx.close().catch(() => {}))
+    } catch { /* audio is optional */ }
+  }
   const [recording, setRecording] = useState(false)
   const [recorder, setRecorder] = useState(null)
 
@@ -74,7 +98,7 @@ function App() {
   ).length
 
   function speak(text) {
-    if ('speechSynthesis' in window) {
+    if (soundEnabled && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel()
       const speech = new SpeechSynthesisUtterance(text)
       speech.lang = 'en-IN'
@@ -195,7 +219,7 @@ async function startListening() {
       const order = result.order
       const confirmation = `Order confirmed. ${order.quantity} ${order.product} for ${order.customer}. Total ${order.total} rupees.`
       setMessage(confirmation)
-      speak(confirmation)
+      if (soundEnabled) { playChime(); speak(confirmation) }
       setQuantity(1)
       setIsPaid(false)
       setVoiceText('')
@@ -324,8 +348,12 @@ async function startListening() {
             <p className="welcome">Welcome back!</p>
             <h2>{page}</h2>
           </div>
-          <div className="language-tag">
-            🇮🇳 Multilingual voice
+          <div className="topbar-controls">
+            <div className="language-tag">🇮🇳 English · Hindi · Hinglish · Bengali · Urdu</div>
+            <button className="secondary-button" disabled={recording} aria-pressed={soundEnabled} onClick={() => {
+              if (soundEnabled) { setSoundEnabled(false); window.speechSynthesis?.cancel() }
+              else { setSoundEnabled(true); playChime() }
+            }}>{soundEnabled ? '🔊 Sound on' : '🔇 Enable sound'}</button>
           </div>
         </header>
 
@@ -344,14 +372,28 @@ async function startListening() {
                 <p>YOUR DIGITAL BUSINESS ASSISTANT</p>
                 <h1>Pranaam, Shopkeeper! 👋</h1>
                 <p>Manage your shop with the power of your voice.</p>
+                <p className="hero-subtitle">Inventory · Khata · Orders · Multilingual voice</p>
                 <button
                   className="primary-button"
                   onClick={() => setPage('Voice Assistant')}
                 >
                   🎙️ Create Voice Order
                 </button>
+                <button className="welcome-sound" disabled={recording} onClick={() => {
+                  setSoundEnabled(true)
+                  playChime()
+                  if ('speechSynthesis' in window) {
+                    window.speechSynthesis.cancel()
+                    const greeting = new SpeechSynthesisUtterance('Welcome to BoloSaathi, your smart shop partner.')
+                    greeting.lang = 'en-IN'
+                    const voice = window.speechSynthesis.getVoices().find(v => v.lang.toLowerCase() === 'en-in')
+                    if (voice) greeting.voice = voice
+                    greeting.rate = .95
+                    window.speechSynthesis.speak(greeting)
+                  }
+                }}>▶ Play welcome</button>
               </div>
-              <div className="hero-emoji" aria-hidden="true">🛒</div>
+              <img className="hero-trolley" src="/supermarket.svg" alt="" aria-hidden="true" />
             </div>
 
             <div className="stats-grid">
