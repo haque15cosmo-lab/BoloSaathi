@@ -26,8 +26,10 @@ jobs:
       - name: Install CPU-only synthesis tools
         run: |
           python -m pip install --upgrade pip
-          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
-          python -m pip install git+https://github.com/huggingface/parler-tts.git soundfile
+          python -m pip install torch==2.6.0 torchaudio==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+          printf 'torch==2.6.0\ntorchaudio==2.6.0\n' > /tmp/tts-constraints.txt
+          python -m pip install -c /tmp/tts-constraints.txt git+https://github.com/huggingface/parler-tts.git soundfile
+          python -c 'import torch, torchaudio; print(torch.__version__, torchaudio.__version__); assert torch.version.cuda is None'
           sudo apt-get update -qq
           sudo apt-get install -y ffmpeg
       - name: Generate six short audio clips
