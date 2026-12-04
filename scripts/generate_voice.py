@@ -7,7 +7,7 @@ import soundfile as sf
 from parler_tts import ParlerTTSForConditionalGeneration
 from transformers import AutoTokenizer
 
-MODEL = "ai4bharat/indic-parler-tts"
+MODEL = "parler-tts/parler-tts-mini-v1"
 CLIPS = {
     "welcome": "Welcome to BoloSaathi, your smart shop partner.",
     "enabled": "BoloSaathi sound is enabled.",
@@ -23,7 +23,7 @@ DESCRIPTION = (
 )
 torch.manual_seed(42)
 torch.set_num_threads(2)
-model = ParlerTTSForConditionalGeneration.from_pretrained(MODEL).eval()
+model = ParlerTTSForConditionalGeneration.from_pretrained(MODEL, attn_implementation="eager").eval()
 tokenizer = AutoTokenizer.from_pretrained(MODEL)
 desc_tokenizer = AutoTokenizer.from_pretrained(model.config.text_encoder._name_or_path)
 desc = desc_tokenizer(DESCRIPTION, return_tensors="pt")
