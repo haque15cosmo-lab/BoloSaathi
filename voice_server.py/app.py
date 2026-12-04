@@ -3,13 +3,17 @@ import logging
 import os
 import tempfile
 import unicodedata
+import subprocess
+import shutil
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import Response
+from pydantic import BaseModel, Field
 from fastapi.middleware.cors import CORSMiddleware
 from faster_whisper import WhisperModel
 
-app = FastAPI(title="BoloSaathi Voice Server", version="2.4.0")
+app = FastAPI(title="BoloSaathi Voice Server", version="2.5.0")
 logger = logging.getLogger(__name__)
 MAX_AUDIO_BYTES = 8 * 1024 * 1024
 LANGUAGES = {"auto", "en", "hi", "bn", "ur", "hinglish"}
@@ -18,7 +22,7 @@ origins = ["http://localhost:5173", "http://127.0.0.1:5173",
 origins.extend(x.strip() for x in os.getenv("CORS_ORIGINS", "").split(",") if x.strip())
 app.add_middleware(CORSMiddleware, allow_origins=origins,
                    allow_credentials=False, allow_methods=["GET", "POST"],
-                   allow_headers=["Content-Type"])
+                   allow_headers=["Content-Type"], expose_headers=["X-BoloSaathi-Voice"])
 
 print("Loading BoloSaathi speech recognition model...")
 model = WhisperModel(os.getenv("WHISPER_MODEL", "tiny"), device="cpu", compute_type="int8",
@@ -31,7 +35,7 @@ inference_lock = asyncio.Lock()
 @app.get("/")
 @app.get("/health")
 def home():
-    return {"status": "ok", "version": "2.4.0", "languages": sorted(LANGUAGES), "message": "BoloSaathi voice server is running"}
+    return {"status": "ok", "version": "2.5.0", "languages": sorted(LANGUAGES), "message": "BoloSaathi voice server is running"}
 
 
 SCRIPT_RANGES = {"hi": (0x0900, 0x097F), "bn": (0x0980, 0x09FF), "ur": (0x0600, 0x06FF)}
@@ -154,3 +158,41 @@ async def transcribe(audio: UploadFile = File(...), language: str = Form("auto")
         await audio.close()
         if temp_path and os.path.exists(temp_path):
             os.remove(temp_path)
+
+
+# Generate audio on the server, rather than relying on installed browser voices.
+# Accept only a bounded string, never shell arguments. No third-party speech API.
+class SpeechRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=300)
+
+speech_lock = asyncio.Lock()
+
+def synthesize(text):
+    engine = shutil.which("espeak-ng")
+    if not engine:
+        raise HTTPException(503, "Server speech engine is unavailable.")
+    # Prefer the Indian English voice when present in this engine.
+    for voice in ("en-in", "en"):
+        try:
+            result = subprocess.run(
+                [engine, "-v", voice, "-s", "150", "--stdout", "--stdin"],
+                input=text.encode("utf-8"), capture_output=True,
+                timeout=8, check=True)
+            if result.stdout.startswith(b"RIFF") and len(result.stdout) > 44:
+                return result.stdout, voice
+        except (subprocess.SubprocessError, OSError):
+            continue
+    raise HTTPException(503, "Server speech synthesis failed.")
+
+@app.post("/speak")
+async def speak(request: SpeechRequest):
+    text = request.text.strip()
+    if not text:
+        raise HTTPException(400, "Speech text is empty.")
+    if speech_lock.locked():
+        raise HTTPException(503, "Speech server is busy.")
+    async with speech_lock:
+        audio, voice = await run_in_threadpool(synthesize, text)
+    return Response(content=audio, media_type="audio/wav", headers={
+        "Cache-Control": "no-store", "X-BoloSaathi-Voice": voice
+    })
