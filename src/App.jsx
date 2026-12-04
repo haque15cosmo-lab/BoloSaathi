@@ -3,6 +3,7 @@ import { useState, useRef } from 'react'
 import './App.css'
 import foodPhotos from './foodPhotos.json'
 import creatorPhoto from './creatorPhoto.json'
+import { parseVoiceCommand } from './voiceCommands.js'
 
 import { STORAGE_KEY, loadShop, validShop, newId, money, placeOrder, recordPayment, editCustomerDetails, removeUnusedCustomer } from './shop.js'
 
@@ -100,6 +101,8 @@ function App() {
   const [voiceText, setVoiceText] = useState('')
   const [selectedLanguage, setSelectedLanguage] = useState('en')
   const [message, setMessage] = useState('')
+  const [commandPage, setCommandPage] = useState('')
+  const suggestion = commandPage === page ? parseVoiceCommand(voiceText, page, shop) : null
 
   const totalSales = money(orders.filter(order => order.date === new Date().toLocaleDateString('en-IN')).reduce((sum, order) => sum + order.total, 0))
 
@@ -159,6 +162,7 @@ async function startListening() {
   if (recording) return
   let stream
   setRecording(true)
+  setCommandPage(page)
   setVoiceText('')
   stopSpeech()
 
@@ -222,7 +226,7 @@ async function startListening() {
 
         setVoiceText(result.text)
         setMessage(
-          `Voice captured! ${selectedLanguage === 'hinglish' ? 'Roman Hindi / Hinglish' : 'Language: ' + result.language}. Please review the transcription and confirm your order details.`
+          `Voice captured! ${selectedLanguage === 'hinglish' ? 'Roman Hindi / Hinglish' : 'Language: ' + result.language}. Please review the transcription before saving any changes.`
         )
 
       } catch (error) {
@@ -274,6 +278,34 @@ async function startListening() {
     } catch (error) { setMessage(error.message) }
   }
 
+  function applyVoiceCommand() {
+    if (recording || !suggestion) return
+    try {
+      if (suggestion.kind === 'stock') {
+        const item = inventory.find(x => x.id === suggestion.id)
+        if (!commit({...shop, inventory: inventory.map(x => x.id === item.id ? {...x, stock: x.stock + suggestion.amount} : x)})) return
+        announce(`${suggestion.amount} units added to ${item.name}.`)
+      } else {
+        const customer = customers.find(x => x.id === suggestion.id)
+        const next = recordPayment(shop, customer.id, suggestion.amount)
+        if (!commit(next)) return
+        announce(`Payment of ₹${suggestion.amount} recorded. Remaining balance ₹${next.customers.find(x => x.id === customer.id).due}.`)
+      }
+      setVoiceText('')
+      setCommandPage('')
+    } catch (error) { setMessage(error.message) }
+  }
+  const commandPanel = (section) => <div className="inline-form">
+    <h3>Voice commands — {section}</h3>
+    <p>Speak or type a command, check the suggestion, then confirm. Supported command grammar: English with numeric amounts and exact item/customer names.</p>
+    <label>Speech language <select disabled={recording} value={selectedLanguage} onChange={event => setSelectedLanguage(event.target.value)}>
+      <option value="en">English</option><option value="hi">Hindi</option><option value="hinglish">Roman Hinglish</option><option value="bn">Bengali</option><option value="ur">Urdu</option><option value="ar">Arabic</option><option value="ja">Japanese</option><option value="zh">Mandarin</option><option value="auto">Automatic</option>
+    </select></label>
+    <button type="button" className="secondary-button" disabled={recording && (!recorder || commandPage !== section)} onClick={recorder ? () => { if(recorder.state === 'recording') recorder.stop() } : startListening}>{recording ? recorder ? 'Stop & transcribe' : 'Processing…' : '🎙 Speak command'}</button>
+    <label>Review transcript <textarea disabled={recording} rows={2} dir="auto" value={commandPage === section ? voiceText : ''} placeholder={section === 'Inventory' ? 'Add 10 units of Rice' : 'Collect 100 rupees from Rahul Sharma'} onChange={event => {setCommandPage(section);setVoiceText(event.target.value)}} /></label>
+    {suggestion && <div className="button-row"><strong>{suggestion.kind === 'stock' ? `Add ${suggestion.amount} units of ${inventory.find(x=>x.id===suggestion.id)?.name}` : `Collect ₹${suggestion.amount} from ${customers.find(x=>x.id===suggestion.id)?.name}`}</strong><button type="button" className="primary-button" disabled={recording} onClick={applyVoiceCommand}>Confirm & save</button></div>}
+    {commandPage === section && voiceText && !suggestion && <p>No matching safe command. Edit the transcript or use the regular form below. Nothing has been saved.</p>}
+  </div>
   function addStock(id) {
     if (commit({...shop, inventory: inventory.map(item => item.id === id ? {...item, stock: item.stock + 10} : item)})) announce(`Ten units of ${inventory.find(item => item.id === id).name} added to inventory.`)
   }
@@ -643,6 +675,7 @@ async function startListening() {
       </button>
     </div>
 
+    {commandPanel('Inventory')}
     {showAddProduct && (
       <form onSubmit={addProduct}>
         <h3>Add New Product</h3>
@@ -809,6 +842,7 @@ async function startListening() {
             <p>Keep track of customer credit and pending payments.</p>
 
             <button className="primary-button" onClick={() => {setEditingCustomer(null);setPayingCustomer(null);setShowAddCustomer(true)}}>+ Add Customer</button>
+            {commandPanel('Khata')}
             {showAddCustomer && <form onSubmit={addCustomer} className="inline-form">
               <h3>New Customer</h3>
               <div className="form-grid">
