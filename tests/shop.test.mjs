@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { seed, validShop, placeOrder, recordPayment, loadShop, STORAGE_KEY } from '../src/shop.js'
+import { seed, validShop, placeOrder, recordPayment, loadShop, STORAGE_KEY, editCustomerDetails, removeUnusedCustomer } from '../src/shop.js'
 test('seed and storage round trip', () => {
   const shop = seed(); assert.ok(validShop(shop)); assert.deepEqual(loadShop({getItem: k => k === STORAGE_KEY ? JSON.stringify(shop) : null}).shop, shop)
   assert.ok(loadShop({getItem: () => '{'}).warning)
@@ -17,4 +17,20 @@ test('payment covers opening credit then oldest order', () => {
 })
 test('paid order leaves due unchanged; rejects invalid orders and payments', () => {
   const {shop} = placeOrder(seed(),1,1,1,true,100,'30/11/2026'); assert.equal(shop.customers[0].due,250); assert.equal(shop.orders[0].payment,'Paid'); assert.throws(() => placeOrder(shop,1,1,999,false)); assert.throws(() => recordPayment(shop,1,251)); assert.throws(() => recordPayment(shop,1,0)); assert.throws(() => placeOrder(shop,1,1,1.5,false))
+})
+
+test('customer edits preserve balances and historical names', () => {
+  const {shop} = placeOrder(seed(),1,1,2,false,100,'30/11/2026')
+  const next = editCustomerDetails(shop,1,'Rahul Updated','123')
+  assert.equal(next.customers[0].due,370)
+  assert.equal(next.customers[0].name,'Rahul Updated')
+  assert.equal(next.orders[0].customer,'Rahul Sharma')
+  assert.ok(validShop(next))
+  assert.throws(() => editCustomerDetails(shop,1,' ',''))
+})
+test('only unused customers can be removed', () => {
+  assert.throws(() => removeUnusedCustomer(seed(),1))
+  assert.equal(removeUnusedCustomer(seed(),3).customers.length,2)
+  const {shop} = placeOrder(seed(),3,1,1,true,100,'30/11/2026')
+  assert.throws(() => removeUnusedCustomer(shop,3))
 })
