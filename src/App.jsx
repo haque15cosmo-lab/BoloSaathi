@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import './App.css'
 import foodPhotos from './foodPhotos.json'
+import creatorPhoto from './creatorPhoto.json'
 
 import { STORAGE_KEY, loadShop, validShop, newId, money, placeOrder, recordPayment } from './shop.js'
 
@@ -355,6 +356,7 @@ async function startListening() {
         </nav>
 
         <div className="sidebar-footer">
+          <div className="creator-credit"><img src={creatorPhoto.portrait} alt="ORYX creator portrait" width="48" height="48" /><div><strong>ORYX</strong><small>Creator of BoloSaathi</small></div></div>
           <span>🫶 Made for Indian Shopkeepers</span>
           <small>BoloSaathi • Version 2</small>
         </div>
