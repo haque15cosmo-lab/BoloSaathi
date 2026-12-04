@@ -77,7 +77,11 @@ function App() {
     if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel()
       const speech = new SpeechSynthesisUtterance(text)
-      speech.lang = 'hi-IN'
+      speech.lang = 'en-IN'
+      const voices = window.speechSynthesis.getVoices()
+      const indianVoice = voices.find(voice => voice.lang.toLowerCase() === 'en-in')
+      if (indianVoice) speech.voice = indianVoice
+      speech.rate = 0.95
       window.speechSynthesis.speak(speech)
     }
   }
@@ -310,7 +314,7 @@ async function startListening() {
 
         <div className="sidebar-footer">
           <span>🫶 Made for Indian Shopkeepers</span>
-          <small>BoloSaathi • Voice-powered prototype</small>
+          <small>BoloSaathi • Version 2</small>
         </div>
       </aside>
 
@@ -347,7 +351,7 @@ async function startListening() {
                   🎙️ Create Voice Order
                 </button>
               </div>
-              <div className="hero-emoji">🛒</div>
+              <div className="hero-emoji" aria-hidden="true">🛒</div>
             </div>
 
             <div className="stats-grid">
@@ -421,6 +425,7 @@ async function startListening() {
   onChange={event => setSelectedLanguage(event.target.value)}
 >
   <option value="auto">Automatic Detection</option>
+  <option value="hinglish">Hinglish (Hindi + English, experimental)</option>
   <option value="hi">Hindi (हिन्दी)</option>
   <option value="bn">Bengali (বাংলা)</option>
   <option value="en">English</option>
