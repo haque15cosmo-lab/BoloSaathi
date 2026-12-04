@@ -1,6 +1,7 @@
 
 import { useState } from 'react'
 import './App.css'
+import foodPhotos from './foodPhotos.json'
 
 import { STORAGE_KEY, loadShop, validShop, newId, money, placeOrder, recordPayment } from './shop.js'
 
@@ -9,7 +10,7 @@ const FOOD_PHOTOS = { 'rice': 'rice.webp', 'wheat flour': 'wheat-flour.webp', 'a
 function ProductPicture({name}) {
   const path = FOOD_PHOTOS[name.trim().toLowerCase()]
   const [failed, setFailed] = useState(false)
-  return <span className="product-picture">{path && !failed ? <img src={'/' + path} alt={name} loading="lazy" onError={() => setFailed(true)} /> : <span aria-label="No product photo available">📦</span>}</span>
+  return <span className="product-picture">{path && !failed ? <img src={foodPhotos[path]} alt={name} loading="lazy" onError={() => setFailed(true)} /> : <span aria-label="No product photo available">📦</span>}</span>
 }
 
 function App() {
@@ -411,7 +412,7 @@ async function startListening() {
                 }}>▶ Play welcome</button>
               </div>
               <span className="retail-watermark" aria-hidden="true">BoloSaathi</span>
-              <img className="hero-trolley" src="/supermarket.webp" onError={event => { if (!event.currentTarget.src.endsWith("/supermarket.svg")) event.currentTarget.src = "/supermarket.svg" }} alt="" aria-hidden="true" />
+              <img className="hero-trolley" src={foodPhotos["supermarket.webp"]} onError={event => { if (!event.currentTarget.src.endsWith("/supermarket.svg")) event.currentTarget.src = "/supermarket.svg" }} alt="" aria-hidden="true" />
             </div>
 
             <div className="stats-grid">
