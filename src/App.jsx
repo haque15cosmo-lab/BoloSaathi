@@ -393,6 +393,7 @@ async function startListening() {
                   }
                 }}>▶ Play welcome</button>
               </div>
+              <span className="retail-watermark" aria-hidden="true">BoloSaathi</span>
               <img className="hero-trolley" src="/supermarket.webp" onError={event => { if (!event.currentTarget.src.endsWith("/supermarket.svg")) event.currentTarget.src = "/supermarket.svg" }} alt="" aria-hidden="true" />
             </div>
 
