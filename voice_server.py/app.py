@@ -2,18 +2,19 @@ import asyncio
 import logging
 import os
 import tempfile
+import unicodedata
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from faster_whisper import WhisperModel
 
-app = FastAPI(title="BoloSaathi Voice Server", version="1.0.0")
+app = FastAPI(title="BoloSaathi Voice Server", version="2.1.0")
 logger = logging.getLogger(__name__)
 MAX_AUDIO_BYTES = 8 * 1024 * 1024
 LANGUAGES = {"auto", "en", "hi", "bn", "ur", "hinglish"}
 origins = ["http://localhost:5173", "http://127.0.0.1:5173",
-           "https://bolosaathi.onrender.com"]
+           "https://bolosaathi-v2.onrender.com"]
 origins.extend(x.strip() for x in os.getenv("CORS_ORIGINS", "").split(",") if x.strip())
 app.add_middleware(CORSMiddleware, allow_origins=origins,
                    allow_credentials=False, allow_methods=["GET", "POST"],
@@ -30,16 +31,37 @@ inference_lock = asyncio.Lock()
 @app.get("/")
 @app.get("/health")
 def home():
-    return {"status": "ok", "message": "BoloSaathi voice server is running"}
+    return {"status": "ok", "version": "2.1.0", "languages": sorted(LANGUAGES), "message": "BoloSaathi voice server is running"}
+
+
+SCRIPT_RANGES = {"hi": (0x0900, 0x097F), "bn": (0x0980, 0x09FF), "ur": (0x0600, 0x06FF)}
+PROMPTS = {
+    "hi": "हिंदी में बोलचाल और दुकान का ऑर्डर। चावल, आटा, दूध, चीनी, दाल, खाता।",
+    "bn": "বাংলা ভাষায় দোকানের কথাবার্তা। চাল, আটা, দুধ, চিনি, ডাল, খাতা।",
+    "ur": "اردو میں دکان کے آرڈر۔ چاول، آٹا، دودھ، چینی، دال، کھاتہ۔",
+    "hinglish": "हिंदी और English में mixed shop orders. Rice, milk, आटा, चावल, खाता।",
+}
+
+def matches_script(text, language):
+    if language not in SCRIPT_RANGES or not text:
+        return True
+    low, high = SCRIPT_RANGES[language]
+    letters = [c for c in text if unicodedata.category(c).startswith("L")]
+    native = sum(low <= ord(c) <= high for c in letters)
+    return bool(letters) and native * 2 >= len(letters)
 
 
 def recognize(path, language):
+    forced = None if language in {"auto", "hinglish"} else language
     segments, info = model.transcribe(
-        path, language=None if language in {"auto", "hinglish"} else language,
-        initial_prompt="Hindi and English mixed shop orders, rice, milk, sugar, atta, chawal, khata." if language == "hinglish" else None,
-        beam_size=3, vad_filter=True)
-    return {"text": " ".join(s.text.strip() for s in segments).strip(),
-            "language": info.language}
+        path, language=forced, task="transcribe",
+        initial_prompt=PROMPTS.get(language),
+        beam_size=3, vad_filter=True, condition_on_previous_text=False,
+        temperature=0.0)
+    text = unicodedata.normalize("NFC", " ".join(s.text.strip() for s in segments).strip())
+    if text and not matches_script(text, language):
+        return {"text": "", "language": language, "warning": "Speech recognition returned the wrong script. Please repeat clearly in the selected language, or choose Hinglish for mixed Hindi and English."}
+    return {"text": text, "language": info.language, "requested_language": language}
 
 
 @app.post("/transcribe")
