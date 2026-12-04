@@ -9,7 +9,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from faster_whisper import WhisperModel
 
-app = FastAPI(title="BoloSaathi Voice Server", version="2.1.0")
+app = FastAPI(title="BoloSaathi Voice Server", version="2.2.0")
 logger = logging.getLogger(__name__)
 MAX_AUDIO_BYTES = 8 * 1024 * 1024
 LANGUAGES = {"auto", "en", "hi", "bn", "ur", "hinglish"}
@@ -31,7 +31,7 @@ inference_lock = asyncio.Lock()
 @app.get("/")
 @app.get("/health")
 def home():
-    return {"status": "ok", "version": "2.1.0", "languages": sorted(LANGUAGES), "message": "BoloSaathi voice server is running"}
+    return {"status": "ok", "version": "2.2.0", "languages": sorted(LANGUAGES), "message": "BoloSaathi voice server is running"}
 
 
 SCRIPT_RANGES = {"hi": (0x0900, 0x097F), "bn": (0x0980, 0x09FF), "ur": (0x0600, 0x06FF)}
@@ -39,10 +39,59 @@ PROMPTS = {
     "hi": "हिंदी में बोलचाल और दुकान का ऑर्डर। चावल, आटा, दूध, चीनी, दाल, खाता।",
     "bn": "বাংলা ভাষায় দোকানের কথাবার্তা। চাল, আটা, দুধ, চিনি, ডাল, খাতা।",
     "ur": "اردو میں دکان کے آرڈر۔ چاول، آٹا، دودھ، چینی، دال، کھاتہ۔",
-    "hinglish": "हिंदी और English में mixed shop orders. Rice, milk, आटा, चावल, खाता।",
+    "hinglish": "Rahul ko do kilo rice dena. Mujhe ek packet milk chahiye. Khata mein likh do. Aata, chawal, doodh, cheeni, dal.",
 }
 
+# Lightweight Roman-Hindi fallback: preserve English words and spoken meaning.
+# Hindi schwa deletion and informal spelling are approximate.
+import re
+
+_ROMAN_WORDS = {"राहुल": "Rahul", "को": "ko", "दो": "do", "किलो": "kilo", "चावल": "chawal", "देना": "dena", "मुझे": "mujhe", "एक": "ek", "पैकेट": "packet", "दूध": "doodh", "चाहिए": "chahiye", "चाहिये": "chahiye", "खाता": "khata", "में": "mein", "लिख": "likh", "आटा": "aata", "चीनी": "cheeni", "दाल": "dal", "राइस": "rice", "मिल्क": "milk", "का": "ka", "की": "ki", "के": "ke", "और": "aur", "है": "hai", "हैं": "hain", "रुपये": "rupaye", "रुपए": "rupaye", "पाँच": "paanch", "पांच": "paanch", "तीन": "teen", "चार": "chaar", "दस": "das"}
+_CONSONANTS = dict(zip("कखगघङचछजझञटठडढणतथदधनपफबभमयरलवशषसह", "k kh g gh ng ch chh j jh ny t th d dh n t th d dh n p ph b bh m y r l w sh sh s h".split()))
+_VOWELS = dict(zip("अआइईउऊऋएऐओऔ", "a aa i ee u oo ri e ai o au".split()))
+_MARKS = dict(zip("ािीुूृेैोौ", "aa i ee u oo ri e ai o au".split()))
+_NUKTA = {"क": "q", "ख": "kh", "ग": "gh", "ज": "z", "ड": "r", "ढ": "rh", "फ": "f"}
+def roman_word(word):
+    if word in _ROMAN_WORDS:
+        return _ROMAN_WORDS[word]
+    out = []
+    i = 0
+    while i < len(word):
+        c = word[i]
+        if c in _CONSONANTS:
+            base = _CONSONANTS[c]
+            i += 1
+            if i < len(word) and word[i] == "़":
+                base = _NUKTA.get(c, base)
+                i += 1
+            if i < len(word) and word[i] in _MARKS:
+                out.append(base + _MARKS[word[i]])
+                i += 1
+            elif i < len(word) and word[i] == "्":
+                out.append(base)
+                i += 1
+            else:
+                out.append(base + ("a" if i < len(word) else ""))
+            continue
+        if c in _VOWELS:
+            out.append(_VOWELS[c])
+        elif c in "ंँ":
+            out.append("n")
+        elif c == "ः":
+            out.append("h")
+        elif "०" <= c <= "९":
+            out.append(str(ord(c) - ord("०")))
+        elif c in "।॥":
+            out.append(".")
+        i += 1
+    return "".join(out)
+
+def roman_hinglish(text):
+    return re.sub(r"[\u0900-\u097f]+", lambda match: roman_word(match.group()), text)
+
 def matches_script(text, language):
+    if language == "hinglish":
+        return all(not unicodedata.category(c).startswith("L") or "LATIN" in unicodedata.name(c, "") for c in text)
     if language not in SCRIPT_RANGES or not text:
         return True
     low, high = SCRIPT_RANGES[language]
@@ -59,6 +108,8 @@ def recognize(path, language):
         beam_size=3, vad_filter=True, condition_on_previous_text=False,
         temperature=0.0)
     text = unicodedata.normalize("NFC", " ".join(s.text.strip() for s in segments).strip())
+    if language == "hinglish":
+        text = roman_hinglish(text)
     if text and not matches_script(text, language):
         return {"text": "", "language": language, "warning": "Speech recognition returned the wrong script. Please repeat clearly in the selected language, or choose Hinglish for mixed Hindi and English."}
     return {"text": text, "language": info.language, "requested_language": language}
