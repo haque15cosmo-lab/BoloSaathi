@@ -11,7 +11,7 @@ from faster_whisper import WhisperModel
 app = FastAPI(title="BoloSaathi Voice Server", version="1.0.0")
 logger = logging.getLogger(__name__)
 MAX_AUDIO_BYTES = 8 * 1024 * 1024
-LANGUAGES = {"auto", "en", "hi", "bn", "ur"}
+LANGUAGES = {"auto", "en", "hi", "bn", "ur", "hinglish"}
 origins = ["http://localhost:5173", "http://127.0.0.1:5173",
            "https://bolosaathi.onrender.com"]
 origins.extend(x.strip() for x in os.getenv("CORS_ORIGINS", "").split(",") if x.strip())
@@ -20,7 +20,7 @@ app.add_middleware(CORSMiddleware, allow_origins=origins,
                    allow_headers=["Content-Type"])
 
 print("Loading BoloSaathi speech recognition model...")
-model = WhisperModel("tiny", device="cpu", compute_type="int8",
+model = WhisperModel(os.getenv("WHISPER_MODEL", "tiny"), device="cpu", compute_type="int8",
                      cpu_threads=2, num_workers=1)
 print("BoloSaathi voice server is ready!")
 inference_lock = asyncio.Lock()
@@ -35,7 +35,8 @@ def home():
 
 def recognize(path, language):
     segments, info = model.transcribe(
-        path, language=None if language == "auto" else language,
+        path, language=None if language in {"auto", "hinglish"} else language,
+        initial_prompt="Hindi and English mixed shop orders, rice, milk, sugar, atta, chawal, khata." if language == "hinglish" else None,
         beam_size=3, vad_filter=True)
     return {"text": " ".join(s.text.strip() for s in segments).strip(),
             "language": info.language}
