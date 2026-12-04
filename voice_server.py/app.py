@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from fastapi.middleware.cors import CORSMiddleware
 from faster_whisper import WhisperModel
 
-app = FastAPI(title="BoloSaathi Voice Server", version="2.6.0")
+app = FastAPI(title="BoloSaathi Voice Server", version="2.7.0")
 logger = logging.getLogger(__name__)
 MAX_AUDIO_BYTES = 8 * 1024 * 1024
 LANGUAGES = {"auto", "en", "hi", "bn", "ur", "hinglish", "ja", "zh", "ar"}
@@ -36,7 +36,7 @@ inference_lock = asyncio.Lock()
 @app.get("/")
 @app.get("/health")
 def home():
-    return {"status": "ok", "version": "2.6.0", "languages": sorted(LANGUAGES), "model": MODEL_NAME, "message": "BoloSaathi voice server is running"}
+    return {"status": "ok", "version": "2.7.0", "languages": sorted(LANGUAGES), "model": MODEL_NAME, "message": "BoloSaathi voice server is running"}
 
 
 SCRIPT_RANGES = {"hi": (0x0900, 0x097F), "bn": (0x0980, 0x09FF), "ur": (0x0600, 0x06FF)}
@@ -133,26 +133,36 @@ def matches_script(text, language):
 
 def recognize(path, language):
     forced = "hi" if language == "hinglish" else (None if language == "auto" else language)
-    def decode(use_vad, prompt):
+    def decode(prompt, threshold):
         segments, info = model.transcribe(
             path, language=forced, task="transcribe",
             initial_prompt=prompt,
-            beam_size=5, vad_filter=use_vad,
-            vad_parameters={"min_silence_duration_ms": 500, "speech_pad_ms": 400},
+            beam_size=5, vad_filter=True,
+            vad_parameters={"threshold": threshold, "min_silence_duration_ms": 500, "speech_pad_ms": 500},
             condition_on_previous_text=False, temperature=0.0)
         parts = list(segments)
         text = unicodedata.normalize("NFC", " ".join(s.text.strip() for s in parts).strip())
         if language == "hinglish":
             text = roman_hinglish(text)
+        if language == "ar":
+            # Normalize presentation forms, not spelling or meaning.
+            text = unicodedata.normalize("NFKC", text)
         effective = info.language if language == "auto" else language
-        return text, info, effective
-    text, info, effective_language = decode(True, PROMPTS.get(language))
-    # Retry once without vocabulary bias, retaining silence filtering to avoid hallucinations.
-    if language in {"hi", "bn", "ja", "zh", "ar", "ur"} and (not text or not matches_script(text, effective_language)):
-        text, info, effective_language = decode(True, None)
-    if text and not matches_script(text, effective_language):
-        return {"text": "", "language": language, "warning": "Speech recognition returned the wrong script. Please select the exact spoken language and repeat clearly."}
-    return {"text": text, "language": info.language, "requested_language": language, "engine": MODEL_NAME}
+        duration = sum(max(0.01, s.end - s.start) for s in parts)
+        score = sum(s.avg_logprob * max(0.01, s.end - s.start) for s in parts) / duration if duration else -99
+        return text, info, effective, score
+    # Arabic is unprompted by default: grocery vocabulary can bias unrelated speech.
+    first = decode(None if language == "ar" else PROMPTS.get(language), 0.5)
+    text, info, effective, score = first
+    if language in {"ar", "hi", "bn", "ja", "zh", "ur"} and (not text or not matches_script(text, effective) or score < -1.0):
+        second = decode(PROMPTS.get(language) if language == "ar" else None, 0.35)
+        candidates = [x for x in (first, second) if x[0] and matches_script(x[0], x[2])]
+        if candidates:
+            text, info, effective, score = max(candidates, key=lambda x: x[3])
+    if text and not matches_script(text, effective):
+        return {"text": "", "language": language, "warning": "Speech recognition returned the wrong script. Select the exact language and repeat clearly."}
+    return {"text": text, "language": info.language, "requested_language": language, "engine": MODEL_NAME,
+            "review_required": bool(text and score < -1.0)}
 
 
 @app.post("/transcribe")
