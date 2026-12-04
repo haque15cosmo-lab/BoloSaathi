@@ -1,5 +1,5 @@
 
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import './App.css'
 import foodPhotos from './foodPhotos.json'
 import creatorPhoto from './creatorPhoto.json'
@@ -110,28 +110,57 @@ function App() {
   ).length
 
   function setSound(next) { setSoundEnabled(next); try { localStorage.setItem('bolosaathi-sound', next ? 'on' : 'off') } catch { /* optional preference */ } }
-  function announce(text) { setMessage(text); if (soundEnabled && !recording) { playChime(); speak(text) } }
-  function speak(text, force = false) {
-    if ((soundEnabled || force) && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel()
-      const speech = new SpeechSynthesisUtterance(text)
-      speech.lang = 'en-IN'
-      const voices = window.speechSynthesis.getVoices()
-      const indianVoice = voices.find(voice => voice.lang.toLowerCase() === 'en-in')
-      if (indianVoice) speech.voice = indianVoice
-      speech.rate = 0.95
-      window.speechSynthesis.resume()
-      window.speechSynthesis.speak(speech)
+  function announce(text) { setMessage(text); if (soundEnabled && !recording) { playChime(); speak('Update saved successfully.') } }
+  const audioRef = useRef(null)
+  const speechRequest = useRef(0)
+  const [voiceStatus, setVoiceStatus] = useState('')
+  function stopSpeech() {
+    speechRequest.current += 1
+    window.speechSynthesis?.cancel()
+    if (audioRef.current) { audioRef.current.pause(); audioRef.current = null }
+  }
+  async function speak(text, force = false) {
+    if (!soundEnabled && !force) return
+    stopSpeech()
+    const request = speechRequest.current
+    // Keep customer names and other identifying details on this device.
+    // Send generic confirmation text only to the speech server.
+    try {
+      const response = await fetch(
+        `${(import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000').replace(/\/$/, '')}/speak`,
+        {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text:text.slice(0,300)}), signal:AbortSignal.timeout(15000)}
+      )
+      if (!response.ok) throw Error('Server audio unavailable')
+      const blob = await response.blob()
+      if (request !== speechRequest.current) return
+      const url = URL.createObjectURL(blob)
+      const audio = new Audio(url)
+      audioRef.current = audio
+      audio.onended = () => URL.revokeObjectURL(url)
+      audio.onerror = () => URL.revokeObjectURL(url)
+      try { await audio.play() } catch (error) { URL.revokeObjectURL(url); throw error }
+      setVoiceStatus(response.headers.get('X-BoloSaathi-Voice') === 'en-in' ? 'Server Indian English voice' : 'Server English voice (accent fallback)')
+    } catch {
+      if (request !== speechRequest.current) return
+      if ('speechSynthesis' in window) {
+        const utterance = new SpeechSynthesisUtterance(text)
+        const voice = window.speechSynthesis.getVoices().find(v => v.lang.toLowerCase() === 'en-in')
+        utterance.lang = 'en-IN'
+        if (voice) utterance.voice = voice
+        utterance.rate = .95
+        window.speechSynthesis.resume()
+        window.speechSynthesis.speak(utterance)
+        setVoiceStatus('Device voice fallback')
+      } else setVoiceStatus('Audio unavailable; read the confirmation on screen.')
     }
   }
-
 
 async function startListening() {
   if (recording) return
   let stream
   setRecording(true)
   setVoiceText('')
-  window.speechSynthesis?.cancel()
+  stopSpeech()
 
   try {
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -237,7 +266,7 @@ async function startListening() {
       const order = result.order
       const confirmation = `Order confirmed. ${order.quantity} ${order.product} for ${order.customer}. Total ${order.total} rupees.`
       setMessage(confirmation)
-      if (soundEnabled) { playChime(); speak(confirmation) }
+      if (soundEnabled) { playChime(); speak('Transaction saved successfully.') }
       setQuantity(1)
       setIsPaid(false)
       setVoiceText('')
@@ -340,7 +369,7 @@ async function startListening() {
         : `Payment of ${amount} rupees received from ${payingCustomer.name}. Remaining balance is ${balance} rupees.`
       setPayingCustomer(null)
       setMessage(confirmation)
-      if (soundEnabled && !recording) { playChime(); speak(confirmation) }
+      if (soundEnabled && !recording) { playChime(); speak('Transaction saved successfully.') }
     } catch (error) { setMessage(error.message) }
   }
 
@@ -397,9 +426,10 @@ async function startListening() {
           <div className="topbar-controls">
             <div className="language-tag">🇮🇳 English · Hindi · Hinglish · Bengali · Urdu</div>
             <button className="secondary-button" disabled={recording} aria-pressed={soundEnabled} onClick={() => {
-              if (soundEnabled) { setSound(false); window.speechSynthesis?.cancel() }
+              if (soundEnabled) { setSound(false); stopSpeech() }
               else { setSound(true); playChime(); speak('BoloSaathi sound is enabled.', true) }
             }}>{soundEnabled ? '🔊 Sound on' : '🔇 Enable sound'}</button>
+            {voiceStatus && <small role="status">{voiceStatus}</small>}
           </div>
         </header>
 
@@ -428,15 +458,7 @@ async function startListening() {
                 <button className="welcome-sound" disabled={recording} onClick={() => {
                   setSound(true)
                   playChime()
-                  if ('speechSynthesis' in window) {
-                    window.speechSynthesis.cancel()
-                    const greeting = new SpeechSynthesisUtterance('Welcome to BoloSaathi, your smart shop partner.')
-                    greeting.lang = 'en-IN'
-                    const voice = window.speechSynthesis.getVoices().find(v => v.lang.toLowerCase() === 'en-in')
-                    if (voice) greeting.voice = voice
-                    greeting.rate = .95
-                    window.speechSynthesis.speak(greeting)
-                  }
+                  speak('Welcome to BoloSaathi, your smart shop partner.', true)
                 }}>▶ Play welcome</button>
               </div>
               <span className="retail-watermark" aria-hidden="true">BoloSaathi</span>
