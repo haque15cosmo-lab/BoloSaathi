@@ -557,3 +557,18 @@ body { background: #f5f7f2; }
 .stat-card:nth-child(3) { border-top-color: #d59b38; }
 .section-card, .content-card { border-color: #dce7dd; }
 @media(max-width:420px){ .hero-emoji { display: none; } }
+
+/* Supermarket storefront theme, self-contained illustration and watermark. */
+.hero { min-height: 270px; isolation:isolate; background:#164f3c; }
+.hero::after { content:""; position:absolute; inset:0; z-index:-1; background:linear-gradient(90deg,#124d39 8%,#124d39f5 31%,#124d3960 67%,transparent); }
+.hero-trolley { position:absolute; right:0; top:0; width:72%; height:100%; object-fit:cover; object-position:right center; z-index:-2; }
+.hero > div:first-child { max-width:62%; }
+.hero-subtitle { color:#d7ebdc; }
+.welcome-sound { display:inline-block; margin:8px 0 0 8px; padding:10px 13px; border:1px solid #fff8; border-radius:8px; color:white; background:#123f32; font-size:13px; }
+.topbar-controls { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:8px; }
+.main-content { position:relative; isolation:isolate; }
+.main-content::before { content:"BoloSaathi"; position:fixed; bottom:8vh; right:4vw; font-size:clamp(48px,11vw,160px); font-weight:800; letter-spacing:-.055em; color:#236a43; opacity:.045; pointer-events:none; z-index:-1; }
+.stat-card { box-shadow:0 4px 18px #24583c0c; }
+.stat-card > span { display:inline-flex; padding:10px; background:#edf5eb; border-radius:12px; }
+@media(max-width:700px){ .hero { min-height:250px; } .hero > div:first-child {max-width:78%;} .hero-trolley {width:100%; opacity:.6;} .hero::after {background:linear-gradient(90deg,#124d39 10%,#124d39e0 40%,#124d3940);} .topbar-controls{justify-content:flex-start;} .welcome-sound {margin-left:0;} }
+@media(max-width:420px){.hero > div:first-child{max-width:100%;}.hero-trolley{opacity:.35;}.hero::after{background:#124d3980;}}
