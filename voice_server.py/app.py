@@ -13,10 +13,10 @@ from pydantic import BaseModel, Field
 from fastapi.middleware.cors import CORSMiddleware
 from faster_whisper import WhisperModel
 
-app = FastAPI(title="BoloSaathi Voice Server", version="2.5.0")
+app = FastAPI(title="BoloSaathi Voice Server", version="2.6.0")
 logger = logging.getLogger(__name__)
 MAX_AUDIO_BYTES = 8 * 1024 * 1024
-LANGUAGES = {"auto", "en", "hi", "bn", "ur", "hinglish"}
+LANGUAGES = {"auto", "en", "hi", "bn", "ur", "hinglish", "ja", "zh", "ar"}
 origins = ["http://localhost:5173", "http://127.0.0.1:5173",
            "https://bolosaathi-v2.onrender.com"]
 origins.extend(x.strip() for x in os.getenv("CORS_ORIGINS", "").split(",") if x.strip())
@@ -25,7 +25,8 @@ app.add_middleware(CORSMiddleware, allow_origins=origins,
                    allow_headers=["Content-Type"], expose_headers=["X-BoloSaathi-Voice"])
 
 print("Loading BoloSaathi speech recognition model...")
-model = WhisperModel(os.getenv("WHISPER_MODEL", "tiny"), device="cpu", compute_type="int8",
+MODEL_NAME = os.getenv("WHISPER_MODEL", "tiny")
+model = WhisperModel(MODEL_NAME, device="cpu", compute_type="int8",
                      cpu_threads=2, num_workers=1)
 print("BoloSaathi voice server is ready!")
 inference_lock = asyncio.Lock()
@@ -35,7 +36,7 @@ inference_lock = asyncio.Lock()
 @app.get("/")
 @app.get("/health")
 def home():
-    return {"status": "ok", "version": "2.5.0", "languages": sorted(LANGUAGES), "message": "BoloSaathi voice server is running"}
+    return {"status": "ok", "version": "2.6.0", "languages": sorted(LANGUAGES), "model": MODEL_NAME, "message": "BoloSaathi voice server is running"}
 
 
 SCRIPT_RANGES = {"hi": (0x0900, 0x097F), "bn": (0x0980, 0x09FF), "ur": (0x0600, 0x06FF)}
@@ -43,6 +44,9 @@ PROMPTS = {
     "hi": "हिंदी में बोलचाल और दुकान का ऑर्डर। चावल, आटा, दूध, चीनी, दाल, खाता।",
     "bn": "বাংলা ভাষায় দোকানের কথাবার্তা। চাল, আটা, দুধ, চিনি, ডাল, খাতা।",
     "ur": "اردو میں دکان کے آرڈر۔ چاول، آٹا، دودھ، چینی، دال، کھاتہ۔",
+    "ja": "日本語の買い物。米、小麦粉、牛乳、砂糖、支払い、在庫。",
+    "zh": "普通话购物。大米、面粉、牛奶、白糖、付款、库存。",
+    "ar": "طلبات البقالة باللغة العربية. أرز، دقيق، حليب، سكر، دفع، مخزون.",
     "hinglish": "Rahul ko do kilo rice dena. Mujhe ek packet milk chahiye. Khata mein likh do. Aata, chawal, doodh, cheeni, dal.",
 }
 
@@ -94,14 +98,37 @@ def roman_hinglish(text):
     return re.sub(r"[\u0900-\u097f]+", lambda match: roman_word(match.group()), text)
 
 def matches_script(text, language):
-    if language == "hinglish":
-        return all(not unicodedata.category(c).startswith("L") or "LATIN" in unicodedata.name(c, "") for c in text)
-    if language not in SCRIPT_RANGES or not text:
+    if not text:
         return True
-    low, high = SCRIPT_RANGES[language]
     letters = [c for c in text if unicodedata.category(c).startswith("L")]
-    native = sum(low <= ord(c) <= high for c in letters)
-    return bool(letters) and native * 2 >= len(letters)
+    if not letters:
+        return True
+    def latin(c):
+        return "LATIN" in unicodedata.name(c, "")
+    def han(c):
+        return "CJK UNIFIED IDEOGRAPH" in unicodedata.name(c, "") or "CJK COMPATIBILITY IDEOGRAPH" in unicodedata.name(c, "")
+    def kana(c):
+        return "HIRAGANA" in unicodedata.name(c, "") or "KATAKANA" in unicodedata.name(c, "")
+    def arabic(c):
+        return "ARABIC" in unicodedata.name(c, "")
+    if language in {"en", "hinglish"}:
+        return all(latin(c) for c in letters)
+    if language == "ja":
+        native = sum(han(c) or kana(c) for c in letters)
+        allowed = all(han(c) or kana(c) or latin(c) for c in letters)
+    elif language == "zh":
+        native = sum(han(c) for c in letters)
+        allowed = all(han(c) or latin(c) for c in letters)
+    elif language in {"ar", "ur"}:
+        native = sum(arabic(c) for c in letters)
+        allowed = all(arabic(c) or latin(c) for c in letters)
+    elif language in SCRIPT_RANGES:
+        low, high = SCRIPT_RANGES[language]
+        native = sum(low <= ord(c) <= high for c in letters)
+        allowed = all(low <= ord(c) <= high or latin(c) for c in letters)
+    else:
+        return True
+    return allowed and native * 2 >= len(letters)
 
 
 def recognize(path, language):
@@ -120,13 +147,12 @@ def recognize(path, language):
         effective = info.language if language == "auto" else language
         return text, info, effective
     text, info, effective_language = decode(True, PROMPTS.get(language))
-    # Short Hindi/Bengali utterances can be missed by VAD. Retry once
-    # without filtering or a vocabulary prompt when nothing valid was captured.
-    if language in {"hi", "bn"} and (not text or not matches_script(text, effective_language)):
-        text, info, effective_language = decode(False, None)
+    # Retry once without vocabulary bias, retaining silence filtering to avoid hallucinations.
+    if language in {"hi", "bn", "ja", "zh", "ar", "ur"} and (not text or not matches_script(text, effective_language)):
+        text, info, effective_language = decode(True, None)
     if text and not matches_script(text, effective_language):
-        return {"text": "", "language": language, "warning": "Speech recognition returned the wrong script. Please repeat clearly in the selected language, or choose Hinglish for mixed Hindi and English."}
-    return {"text": text, "language": info.language, "requested_language": language}
+        return {"text": "", "language": language, "warning": "Speech recognition returned the wrong script. Please select the exact spoken language and repeat clearly."}
+    return {"text": text, "language": info.language, "requested_language": language, "engine": MODEL_NAME}
 
 
 @app.post("/transcribe")
