@@ -98,7 +98,7 @@ function App() {
   const [quantity, setQuantity] = useState(1)
   const [isPaid, setIsPaid] = useState(false)
   const [voiceText, setVoiceText] = useState('')
-  const [selectedLanguage, setSelectedLanguage] = useState('auto')
+  const [selectedLanguage, setSelectedLanguage] = useState('en')
   const [message, setMessage] = useState('')
 
   const totalSales = money(orders.filter(order => order.date === new Date().toLocaleDateString('en-IN')).reduce((sum, order) => sum + order.total, 0))
@@ -117,7 +117,7 @@ function App() {
   function stopSpeech() {
     speechRequest.current += 1
     window.speechSynthesis?.cancel()
-    if (audioRef.current) { audioRef.current.pause(); audioRef.current = null }
+    if (audioRef.current) { audioRef.current.pause(); URL.revokeObjectURL(audioRef.current.src); audioRef.current = null }
   }
   async function speak(text, force = false) {
     if (!soundEnabled && !force) return
@@ -175,7 +175,8 @@ async function startListening() {
       throw new Error('Audio recording is not supported by this browser.')
     }
 
-    const recorder = new MediaRecorder(stream)
+    const options = {audioBitsPerSecond: 32000}
+    const recorder = new MediaRecorder(stream, options)
     const audioChunks = []
 
     recorder.ondataavailable = event => {
@@ -424,7 +425,7 @@ async function startListening() {
             <h2>{page}</h2>
           </div>
           <div className="topbar-controls">
-            <div className="language-tag">🇮🇳 English · Hindi · Hinglish · Bengali · Urdu</div>
+            <div className="language-tag">🌐 8 language modes</div>
             <button className="secondary-button" disabled={recording} aria-pressed={soundEnabled} onClick={() => {
               if (soundEnabled) { setSound(false); stopSpeech() }
               else { setSound(true); playChime(); speak('BoloSaathi sound is enabled.', true) }
@@ -538,7 +539,7 @@ async function startListening() {
             <div className="voice-heading">
               <span className="big-mic">🎙️</span>
               <h2>BoloSaathi Voice Assistant</h2>
-              <p>Record a short voice note in your selected language. Transcription preserves the original language, not an English translation. Review and confirm your order manually.</p>
+              <p>Record a short voice note in your selected language. Transcription preserves the original language, not an English translation. Select the exact language for better recognition. Review and confirm your order manually.</p>
               <p className="voice-notice">Audio is sent to the voice server for transcription. Use sample speech only, not private conversations or personal details. The application deletes temporary audio after processing; hosting infrastructure may retain technical logs. Free hosting may take longer on the first request.</p>
               
 <label htmlFor="speech-language">Select Speech Language</label>
@@ -552,6 +553,9 @@ async function startListening() {
   <option value="bn">Bengali (বাংলা লিপি)</option>
   <option value="en">English</option>
   <option value="ur">Urdu (اردو)</option>
+  <option value="ar">Arabic (العربية)</option>
+  <option value="ja">Japanese (日本語)</option>
+  <option value="zh">Mandarin Chinese (中文)</option>
 </select>
 
 
@@ -565,7 +569,7 @@ async function startListening() {
             <textarea id="voice-text"
               value={voiceText}
               onChange={event => setVoiceText(event.target.value)}
-              placeholder={selectedLanguage === 'hi' ? 'राहुल को दो किलो चावल देना।' : selectedLanguage === 'bn' ? 'রাহুলকে দুই কেজি চাল দিন।' : selectedLanguage === 'ur' ? 'راہل کو دو کلو چاول دیں۔' : selectedLanguage === 'en' ? 'Give Rahul two kilos of rice.' : 'Rahul ko 2 kilo chawal dena...'}
+              placeholder={selectedLanguage === 'hi' ? 'राहुल को दो किलो चावल देना।' : selectedLanguage === 'bn' ? 'রাহুলকে দুই কেজি চাল দিন।' : selectedLanguage === 'ur' ? 'راہل کو دو کلو چاول دیں۔' : selectedLanguage === 'ar' ? 'أريد كيلوغرامين من الأرز.' : selectedLanguage === 'ja' ? 'お米を二キロください。' : selectedLanguage === 'zh' ? '请给我两公斤大米。' : selectedLanguage === 'en' ? 'Give Rahul two kilos of rice.' : 'Rahul ko 2 kilo chawal dena...'}
               dir="auto"
             />
 
