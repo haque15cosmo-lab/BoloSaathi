@@ -545,3 +545,15 @@ button:disabled { opacity: .65; cursor: not-allowed; }
 .nav-item:focus-visible { outline-color: #fff; }
 .customer-row strong, .order-row strong { overflow-wrap: anywhere; }
 @media (max-width: 420px) { .topbar { flex-wrap: wrap; gap: 10px; } .hero-emoji { display: none; } .stat-card h2 { font-size: 19px; overflow-wrap: anywhere; } .voice-section select, .voice-section input, .voice-section textarea { font-size: 16px; } }
+
+/* Retail-inspired v2 theme */
+body { background: #f5f7f2; }
+.sidebar { background: #173d32; }
+.nav-item.active, .nav-item:hover { background: #285a48; }
+.hero { position: relative; overflow: hidden; background: linear-gradient(110deg,#14583f,#237b53); min-height: 210px; }
+.hero > div:first-child { position: relative; z-index: 1; }
+.hero-emoji { font-size: clamp(48px, 10vw, 120px); opacity: .65; }
+.stat-card { border-top: 3px solid #26956b; }
+.stat-card:nth-child(3) { border-top-color: #d59b38; }
+.section-card, .content-card { border-color: #dce7dd; }
+@media(max-width:420px){ .hero-emoji { display: none; } }
