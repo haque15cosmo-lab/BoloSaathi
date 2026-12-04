@@ -120,41 +120,40 @@ function App() {
   function stopSpeech() {
     speechRequest.current += 1
     window.speechSynthesis?.cancel()
-    if (audioRef.current) { audioRef.current.pause(); URL.revokeObjectURL(audioRef.current.src); audioRef.current = null }
+    if (audioRef.current) { audioRef.current.pause(); audioRef.current = null }
   }
   async function speak(text, force = false) {
     if (!soundEnabled && !force) return
     stopSpeech()
     const request = speechRequest.current
-    // Keep customer names and other identifying details on this device.
-    // Send generic confirmation text only to the speech server.
+    const clips = {
+      'Welcome to BoloSaathi, your smart shop partner.': 'welcome',
+      'BoloSaathi sound is enabled.': 'enabled',
+      'Update saved successfully.': 'update',
+      'Transaction saved successfully.': 'transaction',
+      'Payment recorded successfully.': 'payment',
+      'Order confirmed.': 'order'
+    }
+    const clip = clips[text]
     try {
-      const response = await fetch(
-        `${(import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000').replace(/\/$/, '')}/speak`,
-        {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text:text.slice(0,300)}), signal:AbortSignal.timeout(15000)}
-      )
-      if (!response.ok) throw Error('Server audio unavailable')
-      const blob = await response.blob()
-      if (request !== speechRequest.current) return
-      const url = URL.createObjectURL(blob)
-      const audio = new Audio(url)
+      if (!clip) throw Error('No prerecorded voice available')
+      const audio = new Audio(`${import.meta.env.BASE_URL}voice/${clip}.mp3`)
       audioRef.current = audio
-      audio.onended = () => URL.revokeObjectURL(url)
-      audio.onerror = () => URL.revokeObjectURL(url)
-      try { await audio.play() } catch (error) { URL.revokeObjectURL(url); throw error }
-      setVoiceStatus(response.headers.get('X-BoloSaathi-Voice') === 'en-in' ? 'Server Indian English voice' : 'Server English voice (accent fallback)')
+      await audio.play()
+      if (request !== speechRequest.current) { audio.pause(); return }
+      setVoiceStatus('BoloSaathi prerecorded voice')
     } catch {
       if (request !== speechRequest.current) return
-      if ('speechSynthesis' in window) {
+      // Do not use the robotic eSpeak engine or an arbitrary male device voice.
+      const voice = window.speechSynthesis?.getVoices().find(v => v.lang.toLowerCase() === 'en-in' && /neerja|heera|female|aditi|raveena|swara/i.test(v.name))
+      if (voice) {
         const utterance = new SpeechSynthesisUtterance(text)
-        const voice = window.speechSynthesis.getVoices().find(v => v.lang.toLowerCase() === 'en-in')
+        utterance.voice = voice
         utterance.lang = 'en-IN'
-        if (voice) utterance.voice = voice
         utterance.rate = .95
-        window.speechSynthesis.resume()
         window.speechSynthesis.speak(utterance)
-        setVoiceStatus('Device voice fallback')
-      } else setVoiceStatus('Audio unavailable; read the confirmation on screen.')
+        setVoiceStatus('Indian English device voice fallback')
+      } else setVoiceStatus('Voice clip unavailable; sound chime and on-screen confirmation remain active.')
     }
   }
 
@@ -272,7 +271,7 @@ async function startListening() {
       const order = result.order
       const confirmation = `Order confirmed. ${order.quantity} ${order.product} for ${order.customer}. Total ${order.total} rupees.`
       setMessage(confirmation)
-      if (soundEnabled) { playChime(); speak('Transaction saved successfully.') }
+      if (soundEnabled) { playChime(); speak('Order confirmed.') }
       setQuantity(1)
       setIsPaid(false)
       setVoiceText('')
@@ -403,7 +402,7 @@ async function startListening() {
         : `Payment of ${amount} rupees received from ${payingCustomer.name}. Remaining balance is ${balance} rupees.`
       setPayingCustomer(null)
       setMessage(confirmation)
-      if (soundEnabled && !recording) { playChime(); speak('Transaction saved successfully.') }
+      if (soundEnabled && !recording) { playChime(); speak('Payment recorded successfully.') }
     } catch (error) { setMessage(error.message) }
   }
 
