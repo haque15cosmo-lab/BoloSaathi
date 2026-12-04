@@ -9,6 +9,7 @@ from transformers import AutoTokenizer
 
 MODEL = "parler-tts/parler-tts-mini-v1"
 CLIPS = {
+    "portfolio": "It’s Bolo Saathi, your Saathi!",
     "welcome": "Welcome to BoloSaathi, your smart shop partner.",
     "enabled": "BoloSaathi sound is enabled.",
     "update": "Update saved successfully.",
@@ -31,6 +32,9 @@ output = Path("public/voice")
 output.mkdir(parents=True, exist_ok=True)
 with tempfile.TemporaryDirectory() as temp:
     for name, text in CLIPS.items():
+        if (output / (name + ".mp3")).exists():
+            print("Already generated:", name, flush=True)
+            continue
         prompt = tokenizer(text, return_tensors="pt")
         with torch.inference_mode():
             speech = model.generate(input_ids=desc.input_ids, attention_mask=desc.attention_mask,
