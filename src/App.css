@@ -574,3 +574,32 @@ body { background: #f5f7f2; }
 @media(max-width:420px){.hero > div:first-child{max-width:100%;}.hero-trolley{opacity:.35;}.hero::after{background:#124d3980;}}
 
 .retail-watermark {position:absolute;right:18px;bottom:16px;z-index:2;color:white;background:#123f32cc;border:1px solid #ffffff66;border-radius:8px;padding:7px 13px;letter-spacing:.06em;font-weight:800;font-size:clamp(16px,2vw,25px);pointer-events:none;}
+
+/* Vibrant supermarket red: accessible contrast with warm white and citrus accents. */
+body { background:#fff5f2;color:#291c1d; }
+.sidebar { background:linear-gradient(165deg,#b40826,#790b22); }
+.brand-icon {background:#fff0e8;color:#b40826;}
+.brand p,.sidebar-footer,.menu-heading {color:#ffe3db;}
+.nav-item {color:#ffece7;}
+.nav-item.active,.nav-item:hover {background:#ffffff24;color:white;}
+.nav-item.active {box-shadow:inset 4px 0 #ffd371;}
+.hero {background:#ad1027;min-height:320px;}
+.hero::after {background:linear-gradient(90deg,#a30820 0%,#af1026f5 28%,#b30d2855 65%,transparent 100%);}
+.hero-trolley {width:80%;object-position:right 65%;}
+.hero-subtitle {color:#fff0db;}
+.hero .primary-button {background:#fff7e7;color:#981026;}
+.hero .primary-button:hover {background:#ffdf9b;}
+.primary-button,.small-button,.mic-button {background:#bb1230;color:white;}
+.primary-button:hover,.mic-button:hover,.small-button:hover {background:#93091f;}
+.secondary-button {background:#ffe8e3;color:#9e1028;}
+.language-tag {background:#ffe3df;color:#9c1026;}
+.welcome-sound,.retail-watermark {background:#890c24e8;color:white;}
+.stat-card {border:1px solid #f0d5d0;border-top:4px solid #d71936;}
+.stat-card:nth-child(3) {border-top-color:#e78a19;}
+.stat-card > span {background:#fff0e9;}
+.section-card,.content-card {border-color:#f0d5d0;}
+.main-content::before {color:#c70e2e;opacity:.085;}
+.message {background:#fff0ea;color:#8a1429;}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible {outline-color:#bc1231;}
+@media(max-width:700px){.hero{min-height:290px;}.hero-trolley{width:100%;opacity:.7;}.hero::after{background:linear-gradient(90deg,#a30820 0%,#af1026d9 44%,#b30d2840 100%);}}
+@media(max-width:420px){.hero-trolley{opacity:.42;}.hero::after{background:#a3082080;}.retail-watermark{bottom:9px;right:9px;font-size:13px;}}
