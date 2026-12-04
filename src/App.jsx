@@ -167,6 +167,7 @@ async function startListening() {
           throw new Error(result.detail || result.error || (response.status >= 500 ? 'Voice server is waking up or busy. Please try again shortly.' : 'Transcription failed.'))
         }
 
+        if (result.warning) { setVoiceText(''); setMessage(result.warning); return }
         if (!result.text || !result.text.trim()) {
           setMessage('No speech detected. Please try again.')
           return
@@ -459,7 +460,7 @@ async function startListening() {
             <div className="voice-heading">
               <span className="big-mic">🎙️</span>
               <h2>BoloSaathi Voice Assistant</h2>
-              <p>Record a short voice note, then review and confirm your order manually.</p>
+              <p>Record a short voice note in your selected language. Transcription preserves the original language, not an English translation. Review and confirm your order manually.</p>
               <p className="voice-notice">Audio is sent to the voice server for transcription. Use sample speech only, not private conversations or personal details. The application deletes temporary audio after processing; hosting infrastructure may retain technical logs. Free hosting may take longer on the first request.</p>
               
 <label htmlFor="speech-language">Select Speech Language</label>
@@ -469,8 +470,8 @@ async function startListening() {
 >
   <option value="auto">Automatic Detection</option>
   <option value="hinglish">Hinglish (Hindi + English, experimental)</option>
-  <option value="hi">Hindi (हिन्दी)</option>
-  <option value="bn">Bengali (বাংলা)</option>
+  <option value="hi">Hindi (हिन्दी · देवनागरी)</option>
+  <option value="bn">Bengali (বাংলা লিপি)</option>
   <option value="en">English</option>
   <option value="ur">Urdu (اردو)</option>
 </select>
