@@ -64,3 +64,15 @@ export function recordPayment(shop, customerId, amount, id = newId(), date = new
   }
   return { ...shop, customers: shop.customers.map(x => x.id === customerId ? {...x, due: money(x.due - amount)} : x), orders: shop.orders.map(x => updated.get(x.id) || x), payments: [{id, customerId, customer: customer.name, amount, date}, ...shop.payments] }
 }
+
+export function editCustomerDetails(shop, id, name, phone) {
+  name = String(name || '').trim()
+  phone = String(phone || '').trim()
+  if (!name || !shop.customers.some(c => c.id === id)) throw Error('Enter a valid customer name.')
+  return {...shop, customers: shop.customers.map(c => c.id === id ? {...c, name, phone} : c)}
+}
+export function removeUnusedCustomer(shop, id) {
+  const customer = shop.customers.find(c => c.id === id)
+  if (!customer || customer.due !== 0 || shop.orders.some(o => o.customerId === id) || shop.payments.some(p => p.customerId === id)) throw Error('Cannot delete a customer with a balance or transaction history.')
+  return {...shop, customers: shop.customers.filter(c => c.id !== id)}
+}
