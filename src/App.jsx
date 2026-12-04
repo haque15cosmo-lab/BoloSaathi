@@ -4,7 +4,7 @@ import './App.css'
 import foodPhotos from './foodPhotos.json'
 import creatorPhoto from './creatorPhoto.json'
 
-import { STORAGE_KEY, loadShop, validShop, newId, money, placeOrder, recordPayment } from './shop.js'
+import { STORAGE_KEY, loadShop, validShop, newId, money, placeOrder, recordPayment, editCustomerDetails, removeUnusedCustomer } from './shop.js'
 
 const FOOD_PHOTOS = { 'rice': 'rice.webp', 'wheat flour': 'wheat-flour.webp', 'atta': 'wheat-flour.webp', 'milk': 'milk.webp', 'sugar': 'sugar.webp' }
 
@@ -22,7 +22,8 @@ function App() {
   const { inventory, customers, orders, payments } = shop
   const [showAddCustomer, setShowAddCustomer] = useState(false)
   const [payingCustomer, setPayingCustomer] = useState(null)
-  const [soundEnabled, setSoundEnabled] = useState(false)
+  const [editingCustomer, setEditingCustomer] = useState(null)
+  const [soundEnabled, setSoundEnabled] = useState(() => { try { return localStorage.getItem('bolosaathi-sound') !== 'off' } catch { return true } })
   function playChime() {
     try {
       const AudioContext = window.AudioContext || window.webkitAudioContext
@@ -86,6 +87,7 @@ function App() {
       setProductId(String(next.inventory[0]?.id ?? ''))
       setEditingProduct(null)
       setPayingCustomer(null)
+      setEditingCustomer(null)
       setMessage('Backup restored successfully.')
     } catch (error) { setMessage(`Restore failed: ${error.message}`) }
   }
@@ -107,8 +109,10 @@ function App() {
     item => item.stock <= 10
   ).length
 
-  function speak(text) {
-    if (soundEnabled && 'speechSynthesis' in window) {
+  function setSound(next) { setSoundEnabled(next); try { localStorage.setItem('bolosaathi-sound', next ? 'on' : 'off') } catch { /* optional preference */ } }
+  function announce(text) { setMessage(text); if (soundEnabled && !recording) { playChime(); speak(text) } }
+  function speak(text, force = false) {
+    if ((soundEnabled || force) && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel()
       const speech = new SpeechSynthesisUtterance(text)
       speech.lang = 'en-IN'
@@ -116,6 +120,7 @@ function App() {
       const indianVoice = voices.find(voice => voice.lang.toLowerCase() === 'en-in')
       if (indianVoice) speech.voice = indianVoice
       speech.rate = 0.95
+      window.speechSynthesis.resume()
       window.speechSynthesis.speak(speech)
     }
   }
@@ -240,7 +245,7 @@ async function startListening() {
   }
 
   function addStock(id) {
-    if (commit({...shop, inventory: inventory.map(item => item.id === id ? {...item, stock: item.stock + 10} : item)})) setMessage('10 units added to inventory.')
+    if (commit({...shop, inventory: inventory.map(item => item.id === id ? {...item, stock: item.stock + 10} : item)})) announce(`Ten units of ${inventory.find(item => item.id === id).name} added to inventory.`)
   }
 
   function productFields(event) {
@@ -260,7 +265,7 @@ async function startListening() {
       if (!commit({...shop, inventory: [...inventory, product]})) return
       if (!inventory.length) setProductId(String(product.id))
       setShowAddProduct(false)
-      setMessage(`${product.name} added successfully.`)
+      announce(`${product.name} added successfully.`)
     } catch (error) { setMessage(error.message) }
   }
 
@@ -275,7 +280,7 @@ async function startListening() {
       const fields = productFields(event)
       if (!commit({...shop, inventory: inventory.map(x => x.id === editingProduct.id ? {...x, ...fields} : x)})) return
       setEditingProduct(null)
-      setMessage(`${fields.name} updated successfully.`)
+      announce(`${fields.name} updated successfully.`)
     } catch (error) { setMessage(error.message) }
   }
 
@@ -286,7 +291,7 @@ async function startListening() {
     if (!commit({...shop, inventory: nextInventory})) return
     if (Number(productId) === id) setProductId(String(nextInventory[0]?.id ?? ''))
     if (editingProduct?.id === id) setEditingProduct(null)
-    setMessage(`${product.name} removed.`)
+    announce(`${product.name} removed.`)
   }
 
   function addCustomer(event) {
@@ -299,9 +304,30 @@ async function startListening() {
     if (!commit({...shop, customers: [...customers, customer]})) return
     if (!customers.length) setCustomerId(String(customer.id))
     setShowAddCustomer(false)
-    setMessage(`${name} added.`)
+    announce(`${name} added.`)
   }
 
+  function saveCustomerEdit(event) {
+    event.preventDefault()
+    try {
+      const data = new FormData(event.currentTarget)
+      const next = editCustomerDetails(shop, editingCustomer.id, data.get('name'), data.get('phone'))
+      if (!commit(next)) return
+      setEditingCustomer(null)
+      announce('Customer details updated successfully.')
+    } catch (error) { setMessage(error.message) }
+  }
+  function deleteCustomer(customer) {
+    try {
+      const next = removeUnusedCustomer(shop, customer.id)
+      if (!window.confirm('Remove this unused customer?')) return
+      if (!commit(next)) return
+      if (Number(customerId) === customer.id) setCustomerId(String(next.customers[0]?.id ?? ''))
+      setEditingCustomer(null)
+      setPayingCustomer(null)
+      announce('Customer removed.')
+    } catch (error) { setMessage(error.message) }
+  }
   function collectPayment(event) {
     event.preventDefault()
     try {
@@ -357,7 +383,7 @@ async function startListening() {
 
         <div className="sidebar-footer">
           <div className="creator-credit"><img src={creatorPhoto.portrait} alt="ORYX creator portrait" width="48" height="48" /><div><strong>ORYX</strong><small>Creator of BoloSaathi</small></div></div>
-          <span>🫶 Made for Indian Shopkeepers</span>
+          <span><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style={{verticalAlign:'middle',marginRight:6}}><path fill="#ffd371" d="M12 20C9 17 2 12 2 7a5 5 0 0 1 10-1 5 5 0 0 1 10 1c0 5-7 10-10 13Z"/><path d="m4 18 4 3m12-3-4 3" stroke="white" strokeWidth="2" strokeLinecap="round"/></svg>Made for Indian Shopkeepers</span>
           <small>BoloSaathi • Version 2</small>
         </div>
       </aside>
@@ -371,8 +397,8 @@ async function startListening() {
           <div className="topbar-controls">
             <div className="language-tag">🇮🇳 English · Hindi · Hinglish · Bengali · Urdu</div>
             <button className="secondary-button" disabled={recording} aria-pressed={soundEnabled} onClick={() => {
-              if (soundEnabled) { setSoundEnabled(false); window.speechSynthesis?.cancel() }
-              else { setSoundEnabled(true); playChime() }
+              if (soundEnabled) { setSound(false); window.speechSynthesis?.cancel() }
+              else { setSound(true); playChime(); speak('BoloSaathi sound is enabled.', true) }
             }}>{soundEnabled ? '🔊 Sound on' : '🔇 Enable sound'}</button>
           </div>
         </header>
@@ -400,7 +426,7 @@ async function startListening() {
                   🎙️ Create Voice Order
                 </button>
                 <button className="welcome-sound" disabled={recording} onClick={() => {
-                  setSoundEnabled(true)
+                  setSound(true)
                   playChime()
                   if ('speechSynthesis' in window) {
                     window.speechSynthesis.cancel()
@@ -756,7 +782,7 @@ async function startListening() {
             <h2>📒 Customer Khata</h2>
             <p>Keep track of customer credit and pending payments.</p>
 
-            <button className="primary-button" onClick={() => setShowAddCustomer(true)}>+ Add Customer</button>
+            <button className="primary-button" onClick={() => {setEditingCustomer(null);setPayingCustomer(null);setShowAddCustomer(true)}}>+ Add Customer</button>
             {showAddCustomer && <form onSubmit={addCustomer} className="inline-form">
               <h3>New Customer</h3>
               <div className="form-grid">
@@ -764,6 +790,12 @@ async function startListening() {
                 <div className="field"><label>Phone (optional)</label><input name="phone" type="tel" /></div>
               </div>
               <div className="button-row"><button className="primary-button" type="submit">Save Customer</button><button className="secondary-button" type="button" onClick={() => setShowAddCustomer(false)}>Cancel</button></div>
+            </form>}
+            {editingCustomer && <form key={editingCustomer.id} onSubmit={saveCustomerEdit} className="inline-form">
+              <h3>Edit Customer</h3>
+              <div className="form-grid"><div className="field"><label>Name</label><input name="name" defaultValue={editingCustomer.name} required /></div><div className="field"><label>Phone (optional)</label><input name="phone" type="tel" defaultValue={editingCustomer.phone} /></div></div>
+              <p>Balances and historical transactions are preserved. Use Collect to record payments.</p>
+              <div className="button-row"><button className="primary-button" type="submit">Save Changes</button><button className="secondary-button" type="button" onClick={() => setEditingCustomer(null)}>Cancel</button></div>
             </form>}
             {payingCustomer && <form key={payingCustomer.id} onSubmit={collectPayment} className="inline-form">
               <h3>Collect payment — {payingCustomer.name}</h3>
@@ -782,10 +814,12 @@ async function startListening() {
                   <small>Pending amount</small>
                 </div>
 
+                <button className="secondary-button" onClick={() => {setShowAddCustomer(false);setPayingCustomer(null);setEditingCustomer(customer)}}>Edit</button>
+                {customer.due === 0 && !orders.some(o => o.customerId === customer.id) && !payments.some(p => p.customerId === customer.id) && <button className="danger-button" onClick={() => deleteCustomer(customer)}>Delete</button>}
                 {customer.due > 0 && (
                   <button
                     className="small-button"
-                    onClick={() => setPayingCustomer(customer)}
+                    onClick={() => {setEditingCustomer(null);setShowAddCustomer(false);setPayingCustomer(customer)}}
                   >
                     Collect
                   </button>
