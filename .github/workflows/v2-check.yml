@@ -8,8 +8,8 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - run: npm ci
@@ -21,7 +21,7 @@ jobs:
           npm run preview -- --host 127.0.0.1 > /tmp/bolosaathi-preview.log 2>&1 &
           for i in $(seq 1 30); do curl -fs http://127.0.0.1:4173/ > /dev/null && break; sleep 1; done
           node tests/khata.browser.mjs
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - run: python -m py_compile voice_server.py/app.py
