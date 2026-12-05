@@ -5,7 +5,21 @@ try {
  for (const width of [390,1280]) {
   const page = await browser.newPage({viewport:{width,height:850},hasTouch:width===390,isMobile:width===390})
   const errors=[]; page.on('pageerror',error=>errors.push(error.message))
+  await page.addInitScript(() => {
+    window.__playedAudio = []
+    const originalPlay = HTMLMediaElement.prototype.play
+    HTMLMediaElement.prototype.play = function (...args) {
+      return originalPlay.apply(this,args).then(() => {
+        window.__playedAudio.push(this.currentSrc || this.src)
+      })
+    }
+  })
   await page.goto(process.env.BOLOSAATHI_TEST_URL || 'http://127.0.0.1:4173')
+  const confirmWithAudio = async button => {
+    const before = await page.evaluate(() => window.__playedAudio.filter(url=>url.includes('/voice/deleted.mp3')).length)
+    if (width===390) await button.tap(); else await button.click()
+    await page.waitForFunction(n=>window.__playedAudio.filter(url=>url.includes('/voice/deleted.mp3')).length>n,before,{timeout:15000})
+  }
   await page.getByRole('button',{name:/Khata/}).first().click()
   const row = name => page.locator('.khata-customer').filter({hasText:name})
   const press = async locator => width===390 ? locator.tap() : locator.click()
@@ -23,13 +37,13 @@ try {
   }
   await press(row('Amit Kumar').getByRole('button',{name:'Delete',exact:true}))
   assert.match(await row('Amit Kumar').getByRole('alert').innerText(),/outstanding balance/)
-  await press(row('Amit Kumar').getByRole('button',{name:'Remove from active list'}))
+  await confirmWithAudio(row('Amit Kumar').getByRole('button',{name:'Remove from active list'}))
   assert.equal(await row('Amit Kumar').count(),0)
   assert.ok(await page.locator('.khata-archive').getByText('₹100 pending').isVisible())
   await press(page.locator('.khata-archive').getByRole('button',{name:'Restore'}))
   assert.equal(await row('Amit Kumar').count(),1)
   await press(row('Priya Singh').getByRole('button',{name:'Delete',exact:true}))
-  await press(row('Priya Singh').getByRole('button',{name:'Confirm delete'}))
+  await confirmWithAudio(row('Priya Singh').getByRole('button',{name:'Confirm delete'}))
   assert.equal(await row('Priya Singh').count(),0)
   await row('Rahul Sharma').getByRole('button',{name:'Edit',exact:true}).click()
   await row('Rahul Sharma').locator('input[name="name"]').fill('Rahul Test')
@@ -40,9 +54,7 @@ try {
   await row('Rahul Test').getByRole('button',{name:'Cancel',exact:true}).click()
   assert.equal(await row('Rahul Test').count(),1)
   await row('Rahul Test').getByRole('button',{name:'Delete',exact:true}).click()
-  const audio = page.waitForResponse(r=>r.url().includes('/voice/deleted.mp3') && r.ok(),{timeout:10000})
-  await row('Rahul Test').getByRole('button',{name:'Confirm delete'}).click()
-  await audio
+  await confirmWithAudio(row('Rahul Test').getByRole('button',{name:'Confirm delete'}))
   assert.equal(await row('Rahul Test').count(),0)
   assert.match(await page.locator('.message').innerText(),/deleted successfully/i)
   assert.ok(await page.getByText('Payment History',{exact:true}).isVisible())
