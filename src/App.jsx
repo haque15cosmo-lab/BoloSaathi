@@ -492,7 +492,7 @@ async function startListening() {
         </nav>
 
         <div className="sidebar-footer">
-          <div className="creator-credit"><img src={creatorPhoto.portrait} alt="ORYX creator portrait" width="48" height="48" /><div><strong>ORYX</strong><small>Creator of BoloSaathi</small></div></div>
+          <div className="creator-credit"><img src={creatorPhoto.portrait} alt="ORYX creator portrait" width="48" height="48" /><div><strong>ORYX</strong><small>Founder of BoloSaathi</small></div></div>
           <span><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" style={{verticalAlign:'middle',marginRight:6}}><path fill="#ffd371" d="M12 20C9 17 2 12 2 7a5 5 0 0 1 10-1 5 5 0 0 1 10 1c0 5-7 10-10 13Z"/><path d="m4 18 4 3m12-3-4 3" stroke="white" strokeWidth="2" strokeLinecap="round"/></svg>Made for Indian Shopkeepers</span>
           <small>BoloSaathi • Version 2</small>
         </div>
