@@ -21,7 +21,7 @@ try {
     await page.waitForFunction(n=>window.__playedAudio.filter(url=>url.includes('/voice/deleted.mp3')).length>n,before,{timeout:15000})
   }
   await page.getByRole('button',{name:/Khata/}).first().click()
-  const row = name => page.locator('.khata-customer').filter({hasText:name})
+  const row = name => page.locator('.khata-customer:not(.khata-payment)').filter({hasText:name})
   const press = async locator => width===390 ? locator.tap() : locator.click()
   for (const name of ['Rahul Sharma','Amit Kumar','Priya Singh']) {
     for (const label of ['Edit','Collect','Delete']) assert.ok(await row(name).getByRole('button',{name:label,exact:true}).isVisible(), label)
