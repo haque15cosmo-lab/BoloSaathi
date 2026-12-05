@@ -13,6 +13,7 @@ CLIPS = {
     "welcome": "Welcome to BoloSaathi, your smart shop partner.",
     "enabled": "BoloSaathi sound is enabled.",
     "update": "Update saved successfully.",
+    "deleted": "Deleted successfully.",
     "transaction": "Transaction saved successfully.",
     "payment": "Payment recorded successfully.",
     "order": "Order confirmed.",

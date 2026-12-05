@@ -113,7 +113,7 @@ function App() {
   ).length
 
   function setSound(next) { setSoundEnabled(next); try { localStorage.setItem('bolosaathi-sound', next ? 'on' : 'off') } catch { /* optional preference */ } }
-  function announce(text) { setMessage(text); if (soundEnabled && !recording) { playChime(); speak('Update saved successfully.') } }
+  function announce(text, voiceText = 'Update saved successfully.') { setMessage(text); if (soundEnabled && !recording) { playChime(); speak(voiceText) } }
   const audioRef = useRef(null)
   const speechRequest = useRef(0)
   const [voiceStatus, setVoiceStatus] = useState('')
@@ -130,6 +130,7 @@ function App() {
       'Welcome to BoloSaathi, your smart shop partner.': 'welcome',
       'BoloSaathi sound is enabled.': 'enabled',
       'Update saved successfully.': 'update',
+      'Deleted successfully.': 'deleted',
       'Transaction saved successfully.': 'transaction',
       'Payment recorded successfully.': 'payment',
       'Order confirmed.': 'order'
@@ -353,7 +354,7 @@ async function startListening() {
     if (!commit({...shop, inventory: nextInventory})) return
     if (Number(productId) === id) setProductId(String(nextInventory[0]?.id ?? ''))
     if (editingProduct?.id === id) setEditingProduct(null)
-    announce(`${product.name} removed.`)
+    announce(`${product.name} deleted successfully.`, 'Deleted successfully.')
   }
 
   function addCustomer(event) {
@@ -387,7 +388,7 @@ async function startListening() {
       if (Number(customerId) === customer.id) setCustomerId(String(next.customers[0]?.id ?? ''))
       setEditingCustomer(null)
       setPayingCustomer(null)
-      announce('Customer removed.')
+      announce('Customer deleted successfully.', 'Deleted successfully.')
     } catch (error) { setMessage(error.message) }
   }
   function collectPayment(event) {
