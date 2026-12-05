@@ -14,7 +14,7 @@ export function parseVoiceCommand(text, page, shop) {
     match = input.match(/^collect (\d+(?:\.\d{1,2})?) (?:rupees? )?from (.+)$/i)
     if (!match) return null
     amount = Number(match[1])
-    candidates = shop.customers.filter(x => x.name.trim().toLowerCase() === match[2].trim().toLowerCase())
+    candidates = shop.customers.filter(x => !x.archived && x.name.trim().toLowerCase() === match[2].trim().toLowerCase())
     if (candidates.length !== 1 || !Number.isFinite(amount) || amount <= 0 || amount > candidates[0].due) return null
     return {kind:'payment', id:candidates[0].id, amount}
   }

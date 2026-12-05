@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { seed, validShop, placeOrder, recordPayment, loadShop, STORAGE_KEY, editCustomerDetails, removeUnusedCustomer, removeProduct, removeSettledCustomer, customerDeletionBlock } from '../src/shop.js'
+import { seed, validShop, placeOrder, recordPayment, loadShop, STORAGE_KEY, editCustomerDetails, removeUnusedCustomer, removeProduct, removeSettledCustomer, customerDeletionBlock, archiveCustomer, restoreCustomer } from '../src/shop.js'
 test('seed and storage round trip', () => {
   const shop = seed(); assert.ok(validShop(shop)); assert.deepEqual(loadShop({getItem: k => k === STORAGE_KEY ? JSON.stringify(shop) : null}).shop, shop)
   assert.ok(loadShop({getItem: () => '{'}).warning)
@@ -71,4 +71,10 @@ test('settled customer with payment and order history can be deleted without cha
   assert.ok(validShop(next))
   assert.deepEqual(loadShop({getItem: () => JSON.stringify(next)}).shop,next)
   assert.throws(() => removeSettledCustomer(next,3))
+})
+
+test('archiving unpaid customer retains balances, prevents new orders, and restores safely',()=>{
+ let {shop}=placeOrder(seed(),1,1,1,false,100,'30/11/2026'); const next=archiveCustomer(shop,1);
+ assert.equal(next.customers.find(c=>c.id===1).archived,true);assert.equal(next.customers.find(c=>c.id===1).due,310);assert.deepEqual(next.orders,shop.orders);assert.deepEqual(next.payments,shop.payments);assert.ok(validShop(next));assert.throws(()=>placeOrder(next,1,1,1,true));
+ assert.deepEqual(loadShop({getItem:()=>JSON.stringify(next)}).shop,next);const restored=restoreCustomer(next,1);assert.equal(restored.customers.find(c=>c.id===1).archived,false);assert.equal(restored.customers.find(c=>c.id===1).due,310);
 })

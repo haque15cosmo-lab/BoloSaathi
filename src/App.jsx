@@ -5,7 +5,7 @@ import foodPhotos from './foodPhotos.json'
 import creatorPhoto from './creatorPhoto.json'
 import { parseVoiceCommand } from './voiceCommands.js'
 
-import { STORAGE_KEY, loadShop, validShop, newId, money, placeOrder, recordPayment, editCustomerDetails, removeSettledCustomer, customerDeletionBlock, removeProduct } from './shop.js'
+import { STORAGE_KEY, loadShop, validShop, newId, money, placeOrder, recordPayment, editCustomerDetails, removeSettledCustomer, customerDeletionBlock, archiveCustomer, restoreCustomer, removeProduct } from './shop.js'
 
 const FOOD_PHOTOS = { 'rice': 'rice.webp', 'wheat flour': 'wheat-flour.webp', 'atta': 'wheat-flour.webp', 'milk': 'milk.webp', 'sugar': 'sugar.webp' }
 
@@ -20,7 +20,9 @@ function App() {
   const [loaded] = useState(() => loadShop(window.localStorage))
   const [shop, setShop] = useState(loaded.shop)
   const [storageWarning, setStorageWarning] = useState(loaded.warning)
-  const { inventory, customers, orders, payments } = shop
+  const { inventory, orders, payments } = shop
+  const customers = shop.customers.filter(c => !c.archived)
+  const archivedCustomers = shop.customers.filter(c => c.archived)
   const [showAddCustomer, setShowAddCustomer] = useState(false)
   const [payingCustomer, setPayingCustomer] = useState(null)
   const [editingCustomer, setEditingCustomer] = useState(null)
@@ -85,7 +87,7 @@ function App() {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
       setShop(next)
       setStorageWarning('')
-      setCustomerId(String(next.customers[0]?.id ?? ''))
+      setCustomerId(String(next.customers.find(c => !c.archived)?.id ?? ''))
       setProductId(String(next.inventory[0]?.id ?? ''))
       setEditingProduct(null)
       setPayingCustomer(null)
@@ -107,7 +109,7 @@ function App() {
 
   const totalSales = money(orders.filter(order => order.date === new Date().toLocaleDateString('en-IN')).reduce((sum, order) => sum + order.total, 0))
 
-  const totalDue = money(customers.reduce((sum, customer) => sum + customer.due, 0))
+  const totalDue = money(shop.customers.reduce((sum, customer) => sum + customer.due, 0))
 
   const lowStock = inventory.filter(
     item => item.stock <= 10
@@ -367,7 +369,7 @@ async function startListening() {
     const phone = String(data.get('phone') || '').trim()
     if (!name) { setMessage('Please enter a customer name.'); return }
     const customer = { id: newId(), name, phone, due: 0 }
-    if (!commit({...shop, customers: [...customers, customer]})) return
+    if (!commit({...shop, customers: [...shop.customers, customer]})) return
     if (!customers.length) setCustomerId(String(customer.id))
     setShowAddCustomer(false)
     announce(`${name} added.`)
@@ -388,10 +390,29 @@ async function startListening() {
       const next = removeSettledCustomer(shop, customer.id)
       if (!commit(next)) return
       setPendingDelete(null)
-      if (Number(customerId) === customer.id) setCustomerId(String(next.customers[0]?.id ?? ''))
+      if (Number(customerId) === customer.id) setCustomerId(String(next.customers.find(c => !c.archived)?.id ?? ''))
       setEditingCustomer(null)
       setPayingCustomer(null)
       announce('Customer deleted successfully.', 'Deleted successfully.')
+    } catch (error) { setMessage(error.message) }
+  }
+  function archiveActiveCustomer(customer) {
+    try {
+      const next = archiveCustomer(shop, customer.id)
+      if (!commit(next)) return
+      if (Number(customerId) === customer.id) setCustomerId(String(next.customers.find(c => !c.archived)?.id ?? ''))
+      setPendingDelete(null)
+      setEditingCustomer(null)
+      setPayingCustomer(null)
+      announce('Customer removed from the active list. Outstanding balance preserved in Archived Customers.', 'Deleted successfully.')
+    } catch (error) { setMessage(error.message) }
+  }
+  function restoreArchivedCustomer(customer) {
+    try {
+      const next = restoreCustomer(shop, customer.id)
+      if (!commit(next)) return
+      if (!customers.length) setCustomerId(String(customer.id))
+      announce('Customer restored to the active list.')
     } catch (error) { setMessage(error.message) }
   }
   function collectPayment(event) {
@@ -862,16 +883,16 @@ async function startListening() {
               const confirming = pendingDelete?.kind === 'customer' && pendingDelete.id === customer.id
               return <div className="customer-row khata-customer" key={customer.id}>
                 <div className="khata-identity">
-                  <div><strong>{customer.name}</strong>{customer.phone && <p>{customer.phone}</p>}</div>
+                  <div><button type="button" className="khata-name" onClick={() => {setMessage('');setPendingDelete(null);setShowAddCustomer(false);setPayingCustomer(null);setEditingCustomer(customer)}}><strong>{customer.name}</strong></button>{customer.phone && <p>{customer.phone}</p>}</div>
                   <div className="customer-due"><strong>₹{customer.due}</strong><small>{customer.due > 0 ? 'Pending amount' : 'Settled'}</small></div>
                 </div>
                 <div className="khata-actions" aria-label={'Actions for ' + customer.name}>
                   <button type="button" className="secondary-button" onClick={() => {setMessage('');setPendingDelete(null);setShowAddCustomer(false);setPayingCustomer(null);setEditingCustomer(customer)}}>Edit</button>
-                  <button type="button" className="small-button" disabled={customer.due === 0} onClick={() => {setMessage('');setPendingDelete(null);setEditingCustomer(null);setShowAddCustomer(false);setPayingCustomer(customer)}}>Collect</button>
+                  <button type="button" className="small-button" onClick={() => {setMessage('');setPendingDelete(null);setEditingCustomer(null);setShowAddCustomer(false);setPayingCustomer(customer)}}>Collect</button>
                   <button type="button" className="danger-button" onClick={() => {setMessage('');setEditingCustomer(null);setPayingCustomer(null);setShowAddCustomer(false);setPendingDelete({kind:'customer', id:customer.id})}}>Delete</button>
                 </div>
                 {confirming && <div className="khata-confirm" role="group" aria-label={'Delete ' + customer.name}>
-                  {blocked ? <><p role="alert">{blocked}</p><button type="button" className="secondary-button" onClick={() => setPendingDelete(null)}>Close</button></> : <><p>Delete {customer.name} from the active customer list? Previous orders and payments will remain saved.</p><div className="button-row"><button type="button" className="danger-button" onClick={() => deleteCustomer(customer)}>Confirm delete</button><button type="button" className="secondary-button" onClick={() => setPendingDelete(null)}>Cancel</button></div></>}
+                  {blocked ? <><p role="alert">This customer has an outstanding balance. You can remove the customer from the active list without erasing their debt or transaction history.</p><div className="button-row"><button type="button" className="danger-button" onClick={() => archiveActiveCustomer(customer)}>Remove from active list</button><button type="button" className="secondary-button" onClick={() => setPendingDelete(null)}>Cancel</button></div></> : <><p>Delete {customer.name} from the active customer list? Previous orders and payments will remain saved.</p><div className="button-row"><button type="button" className="danger-button" onClick={() => deleteCustomer(customer)}>Confirm delete</button><button type="button" className="secondary-button" onClick={() => setPendingDelete(null)}>Cancel</button></div></>}
                 </div>}
                 {editingCustomer?.id === customer.id && <form key={customer.id} onSubmit={saveCustomerEdit} className="inline-form">
                   <h3>Edit Customer</h3>
@@ -879,13 +900,14 @@ async function startListening() {
                   <p>Balances and historical transactions are preserved.</p>
                   <div className="button-row"><button className="primary-button" type="submit">Save Changes</button><button className="secondary-button" type="button" onClick={() => setEditingCustomer(null)}>Cancel</button></div>
                 </form>}
-                {payingCustomer?.id === customer.id && <form key={customer.id} onSubmit={collectPayment} className="inline-form">
+                {payingCustomer?.id === customer.id && (customer.due === 0 ? <div className="khata-confirm"><p role="status">No payment due. This customer is fully settled.</p><button type="button" className="secondary-button" onClick={() => setPayingCustomer(null)}>Close</button></div> : <form key={customer.id} onSubmit={collectPayment} className="inline-form">
                   <h3>Collect payment — {customer.name}</h3>
                   <div className="field"><label>Amount (₹)<input name="amount" type="number" min="0.01" max={customer.due} step="0.01" defaultValue={customer.due} required /></label></div>
                   <div className="button-row"><button className="primary-button" type="submit">Record Payment</button><button className="secondary-button" type="button" onClick={() => setPayingCustomer(null)}>Cancel</button></div>
-                </form>}
+                </form>)}
               </div>
             })}
+            {archivedCustomers.length > 0 && <div className="khata-archive"><h3>Archived Customers</h3><p>Outstanding balances remain included in total Khata. Restore a customer to edit details or collect payments.</p>{archivedCustomers.map(customer => <div className="order-row" key={customer.id}><div><strong>{customer.name}</strong><p>₹{customer.due} pending</p></div><button type="button" className="secondary-button" onClick={() => restoreArchivedCustomer(customer)}>Restore</button></div>)}</div>}
             <h3>Payment History</h3>
             {payments.length === 0 ? <p className="empty-state">No payments recorded yet.</p> : payments.map(payment => <div className="order-row" key={payment.id}><div><strong>{payment.customer}</strong><p>{payment.date}</p></div><strong>₹{payment.amount}</strong></div>)}
           </section>

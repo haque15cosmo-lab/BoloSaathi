@@ -21,7 +21,7 @@ const unique = a => new Set(a.map(x => x.id)).size === a.length
 export function validShop(s) {
   if (!s || !['inventory','customers','orders','payments'].every(k => Array.isArray(s[k]))) return false
   return s.inventory.every(x => x && validId(x.id) && str(x.name) && str(x.unit) && nonneg(x.price) && Number.isInteger(x.stock) && x.stock >= 0) &&
-    s.customers.every(x => x && validId(x.id) && str(x.name) && typeof x.phone === 'string' && nonneg(x.due)) &&
+    s.customers.every(x => x && validId(x.id) && str(x.name) && typeof x.phone === 'string' && nonneg(x.due) && (x.archived === undefined || typeof x.archived === 'boolean')) &&
     s.orders.every(x => x && validId(x.id) && validId(x.customerId) && validId(x.productId) && str(x.customer) && str(x.product) && Number.isInteger(x.quantity) && x.quantity > 0 && nonneg(x.total) && ['Paid','Pending','Partially paid'].includes(x.payment) && nonneg(x.outstanding) && x.outstanding <= x.total && str(x.date)) &&
     s.payments.every(x => x && validId(x.id) && validId(x.customerId) && str(x.customer) && nonneg(x.amount) && x.amount > 0 && str(x.date)) &&
     ['inventory','customers','orders','payments'].every(k => unique(s[k]))
@@ -39,7 +39,7 @@ export function loadShop(storage) {
 }
 export function placeOrder(shop, customerId, productId, qty, paid, id = newId(), date = new Date().toLocaleDateString('en-IN')) {
   const product = shop.inventory.find(x => x.id === Number(productId))
-  const customer = shop.customers.find(x => x.id === Number(customerId))
+  const customer = shop.customers.find(x => x.id === Number(customerId) && !x.archived)
   if (!product || !customer || !Number.isInteger(qty) || qty < 1) throw Error('Please enter valid order details.')
   if (product.stock < qty) throw Error('Insufficient stock! Please update inventory.')
   const total = money(product.price * qty)
@@ -93,4 +93,15 @@ export function removeSettledCustomer(shop, id) {
   const blocked = customerDeletionBlock(shop, id)
   if (blocked) throw Error(blocked)
   return {...shop, customers: shop.customers.filter(c => c.id !== id)}
+}
+
+export function archiveCustomer(shop, id) {
+ const customer = shop.customers.find(c => c.id === id && !c.archived)
+ if (!customer) throw Error('Active customer not found.')
+ return {...shop, customers: shop.customers.map(c => c.id === id ? {...c, archived:true} : c)}
+}
+export function restoreCustomer(shop, id) {
+ const customer = shop.customers.find(c => c.id === id && c.archived)
+ if (!customer) throw Error('Archived customer not found.')
+ return {...shop, customers: shop.customers.map(c => c.id === id ? {...c, archived:false} : c)}
 }
