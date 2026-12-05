@@ -5,7 +5,7 @@ import foodPhotos from './foodPhotos.json'
 import creatorPhoto from './creatorPhoto.json'
 import { parseVoiceCommand } from './voiceCommands.js'
 
-import { STORAGE_KEY, loadShop, validShop, newId, money, placeOrder, recordPayment, editCustomerDetails, removeSettledCustomer, customerDeletionBlock, archiveCustomer, restoreCustomer, removeProduct } from './shop.js'
+import { STORAGE_KEY, loadShop, validShop, newId, money, placeOrder, recordPayment, editCustomerDetails, removeSettledCustomer, customerDeletionBlock, archiveCustomer, restoreCustomer, removeProduct, canReversePayment, correctPayment } from './shop.js'
 
 const FOOD_PHOTOS = { 'rice': 'rice.webp', 'wheat flour': 'wheat-flour.webp', 'atta': 'wheat-flour.webp', 'milk': 'milk.webp', 'sugar': 'sugar.webp' }
 
@@ -27,6 +27,7 @@ function App() {
   const [payingCustomer, setPayingCustomer] = useState(null)
   const [editingCustomer, setEditingCustomer] = useState(null)
   const [pendingDelete, setPendingDelete] = useState(null)
+  const [editingPayment, setEditingPayment] = useState(null)
   const [soundEnabled, setSoundEnabled] = useState(() => { try { return localStorage.getItem('bolosaathi-sound') !== 'off' } catch { return true } })
   function playChime() {
     try {
@@ -415,6 +416,26 @@ async function startListening() {
       announce('Customer restored to the active list.')
     } catch (error) { setMessage(error.message) }
   }
+  function savePaymentEdit(event, payment) {
+    event.preventDefault()
+    try {
+      const data = new FormData(event.currentTarget)
+      const fields = {customer:data.get('customer'),date:data.get('date'),amount:data.get('amount')}
+      const next = correctPayment(shop,payment.id,fields,canReversePayment(shop,payment))
+      if (!commit(next)) return
+      setEditingPayment(null)
+      announce('Payment history updated successfully.')
+    } catch(error) {setMessage(error.message)}
+  }
+  function deletePayment(payment) {
+    try {
+      const next = correctPayment(shop,payment.id,null,canReversePayment(shop,payment))
+      if (!commit(next)) return
+      setPendingDelete(null)
+      setEditingPayment(null)
+      announce('Payment deleted successfully.', 'Deleted successfully.')
+    } catch(error) {setMessage(error.message)}
+  }
   function collectPayment(event) {
     event.preventDefault()
     try {
@@ -460,6 +481,7 @@ async function startListening() {
               onClick={() => {
                 setPage(item.name)
                 setPendingDelete(null)
+                setEditingPayment(null)
                 setMessage('')
               }}
             >
@@ -909,7 +931,23 @@ async function startListening() {
             })}
             {archivedCustomers.length > 0 && <div className="khata-archive"><h3>Archived Customers</h3><p>Outstanding balances remain included in total Khata. Restore a customer to edit details or collect payments.</p>{archivedCustomers.map(customer => <div className="order-row" key={customer.id}><div><strong>{customer.name}</strong><p>₹{customer.due} pending</p></div><button type="button" className="secondary-button" onClick={() => restoreArchivedCustomer(customer)}>Restore</button></div>)}</div>}
             <h3>Payment History</h3>
-            {payments.length === 0 ? <p className="empty-state">No payments recorded yet.</p> : payments.map(payment => <div className="order-row" key={payment.id}><div><strong>{payment.customer}</strong><p>{payment.date}</p></div><strong>₹{payment.amount}</strong></div>)}
+            {payments.length === 0 ? <p className="empty-state">No payments recorded yet.</p> : payments.map(payment => {
+              const reversible = canReversePayment(shop,payment)
+              const explanation = reversible ? 'This correction will also adjust the linked customer balance and order payment status.' : 'History only: the original allocation or customer account is unavailable. Existing balances and orders will not change.'
+              return <div className="customer-row khata-customer khata-payment" key={payment.id}>
+                <div className="khata-identity"><div><strong>{payment.customer}</strong><p>{payment.date}</p></div><strong>₹{payment.amount}</strong></div>
+                <div className="khata-actions payment-actions" aria-label={'Payment actions for ' + payment.customer}>
+                  <button type="button" className="secondary-button" onClick={()=>{setMessage('');setPendingDelete(null);setEditingCustomer(null);setPayingCustomer(null);setShowAddCustomer(false);setEditingPayment(payment.id)}}>Edit</button>
+                  <button type="button" className="danger-button" onClick={()=>{setMessage('');setEditingPayment(null);setPendingDelete({kind:'payment',id:payment.id})}}>Delete</button>
+                </div>
+                {editingPayment===payment.id && <form className="inline-form" onSubmit={event=>savePaymentEdit(event,payment)}>
+                  <h3>Edit payment</h3><p>{explanation}</p>
+                  <div className="form-grid"><div className="field"><label>Customer name<input name="customer" defaultValue={payment.customer} required /></label></div><div className="field"><label>Amount (₹)<input name="amount" type="number" min="0.01" step="0.01" defaultValue={payment.amount} required /></label></div><div className="field"><label>Date<input name="date" defaultValue={payment.date} required /></label></div></div>
+                  <div className="button-row"><button type="submit" className="primary-button">Save payment</button><button type="button" className="secondary-button" onClick={()=>setEditingPayment(null)}>Cancel</button></div>
+                </form>}
+                {pendingDelete?.kind==='payment' && pendingDelete.id===payment.id && <div className="khata-confirm" role="group" aria-label="Delete payment"><p>Delete this ₹{payment.amount} payment for {payment.customer}? {explanation}</p><div className="button-row"><button type="button" className="danger-button" onClick={()=>deletePayment(payment)}>Confirm delete</button><button type="button" className="secondary-button" onClick={()=>setPendingDelete(null)}>Cancel</button></div></div>}
+              </div>
+            })}
           </section>
         )}
 

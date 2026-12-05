@@ -55,14 +55,16 @@ export function recordPayment(shop, customerId, amount, id = newId(), date = new
   const orderDue = shop.orders.filter(x => x.customerId === customerId).reduce((a,x) => a + x.outstanding, 0)
   let remaining = money(Math.max(0, amount - Math.max(0, money(customer.due - orderDue))))
   const updated = new Map()
+  const allocations = []
   for (const order of [...shop.orders].reverse()) {
     if (order.customerId !== customerId || order.outstanding <= 0 || remaining <= 0) continue
     const applied = Math.min(remaining, order.outstanding)
     const outstanding = money(order.outstanding - applied)
     remaining = money(remaining - applied)
+    allocations.push({orderId:order.id, amount:applied})
     updated.set(order.id, {...order, outstanding, payment: outstanding === 0 ? 'Paid' : 'Partially paid'})
   }
-  return { ...shop, customers: shop.customers.map(x => x.id === customerId ? {...x, due: money(x.due - amount)} : x), orders: shop.orders.map(x => updated.get(x.id) || x), payments: [{id, customerId, customer: customer.name, amount, date}, ...shop.payments] }
+  return { ...shop, customers: shop.customers.map(x => x.id === customerId ? {...x, due: money(x.due - amount)} : x), orders: shop.orders.map(x => updated.get(x.id) || x), payments: [{id, customerId, customer: customer.name, amount, date, allocations}, ...shop.payments] }
 }
 
 export function editCustomerDetails(shop, id, name, phone) {
@@ -104,4 +106,39 @@ export function restoreCustomer(shop, id) {
  const customer = shop.customers.find(c => c.id === id && c.archived)
  if (!customer) throw Error('Archived customer not found.')
  return {...shop, customers: shop.customers.map(c => c.id === id ? {...c, archived:false} : c)}
+}
+
+export function canReversePayment(shop, payment) {
+  return Boolean(shop.customers.some(c => c.id === payment.customerId) &&
+    Array.isArray(payment.allocations) &&
+    payment.allocations.every(a => Number.isFinite(a.amount) && a.amount > 0 &&
+      shop.orders.some(o => o.id === a.orderId && o.customerId === payment.customerId && money(o.outstanding+a.amount) <= o.total)) &&
+    money(payment.allocations.reduce((n,a)=>n+a.amount,0)) <= payment.amount)
+}
+export function correctPayment(shop, id, fields, adjustBalance = false) {
+  const payment = shop.payments.find(p => p.id === id)
+  if (!payment) throw Error('Payment no longer exists.')
+  const amount = fields === null ? 0 : Number(fields.amount)
+  const date = fields === null ? payment.date : String(fields.date || '').trim()
+  const customer = fields === null ? payment.customer : String(fields.customer || '').trim()
+  if (fields !== null && (!Number.isFinite(amount) || amount <= 0 || money(amount) !== amount || !date || !customer)) throw Error('Enter a valid name, date and positive amount (up to two decimal places).')
+  if (!adjustBalance) {
+    // Historical record correction only; the original ledger effect is explicitly retained.
+    return {...shop, payments: fields === null ? shop.payments.filter(p=>p.id!==id) : shop.payments.map(p=>p.id===id?{...p, amount, date, customer, allocations:undefined}:p)}
+  }
+  if (!canReversePayment(shop,payment)) throw Error('The original payment allocation is unavailable. Only a history correction is possible.')
+  const allocation = new Map(payment.allocations.map(a=>[a.orderId,a.amount]))
+  const reversed = {...shop,
+    customers:shop.customers.map(c=>c.id===payment.customerId?{...c,due:money(c.due+payment.amount)}:c),
+    orders:shop.orders.map(o=>{
+      if(!allocation.has(o.id)) return o
+      const outstanding=money(o.outstanding+allocation.get(o.id))
+      return {...o,outstanding,payment:outstanding===0?'Paid':outstanding===o.total?'Pending':'Partially paid'}
+    }),
+    payments:shop.payments.filter(p=>p.id!==id)
+  }
+  if (fields===null) return reversed
+  const next=recordPayment(reversed,payment.customerId,amount,id,date)
+  const replacement={...next.payments[0],customer}
+  return {...next,payments:shop.payments.map(p=>p.id===id?replacement:p)}
 }

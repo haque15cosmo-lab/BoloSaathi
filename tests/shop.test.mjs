@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { seed, validShop, placeOrder, recordPayment, loadShop, STORAGE_KEY, editCustomerDetails, removeUnusedCustomer, removeProduct, removeSettledCustomer, customerDeletionBlock, archiveCustomer, restoreCustomer } from '../src/shop.js'
+import { seed, validShop, placeOrder, recordPayment, loadShop, STORAGE_KEY, editCustomerDetails, removeUnusedCustomer, removeProduct, removeSettledCustomer, customerDeletionBlock, archiveCustomer, restoreCustomer, canReversePayment, correctPayment } from '../src/shop.js'
 test('seed and storage round trip', () => {
   const shop = seed(); assert.ok(validShop(shop)); assert.deepEqual(loadShop({getItem: k => k === STORAGE_KEY ? JSON.stringify(shop) : null}).shop, shop)
   assert.ok(loadShop({getItem: () => '{'}).warning)
@@ -77,4 +77,23 @@ test('archiving unpaid customer retains balances, prevents new orders, and resto
  let {shop}=placeOrder(seed(),1,1,1,false,100,'30/11/2026'); const next=archiveCustomer(shop,1);
  assert.equal(next.customers.find(c=>c.id===1).archived,true);assert.equal(next.customers.find(c=>c.id===1).due,310);assert.deepEqual(next.orders,shop.orders);assert.deepEqual(next.payments,shop.payments);assert.ok(validShop(next));assert.throws(()=>placeOrder(next,1,1,1,true));
  assert.deepEqual(loadShop({getItem:()=>JSON.stringify(next)}).shop,next);const restored=restoreCustomer(next,1);assert.equal(restored.customers.find(c=>c.id===1).archived,false);assert.equal(restored.customers.find(c=>c.id===1).due,310);
+})
+
+test('payment edit and delete restore exact recorded allocations',()=>{
+ let {shop}=placeOrder(seed(),1,1,2,false,100,'30/11/2026')
+ shop=recordPayment(shop,1,300,101,'30/11/2026')
+ assert.ok(canReversePayment(shop,shop.payments[0]))
+ const edited=correctPayment(shop,101,{customer:'Rahul Sharma',date:'1/12/2026',amount:260},true)
+ assert.equal(edited.customers[0].due,110);assert.equal(edited.orders[0].outstanding,110)
+ const deleted=correctPayment(edited,101,null,true)
+ assert.equal(deleted.customers[0].due,370);assert.equal(deleted.orders[0].outstanding,120);assert.equal(deleted.payments.length,0);assert.ok(validShop(deleted))
+})
+test('legacy or deleted customer payment history remains independently editable and removable',()=>{
+ let shop=recordPayment(seed(),2,100,101,'30/11/2026')
+ shop=removeSettledCustomer(shop,2)
+ assert.equal(canReversePayment(shop,shop.payments[0]),false)
+ const edited=correctPayment(shop,101,{customer:'Amit Kumar',date:'5/12/2026',amount:80})
+ assert.equal(edited.payments[0].amount,80);assert.deepEqual(edited.customers,shop.customers);assert.deepEqual(edited.orders,shop.orders)
+ const deleted=correctPayment(edited,101,null)
+ assert.equal(deleted.payments.length,0);assert.ok(validShop(deleted))
 })
