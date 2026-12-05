@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { seed, validShop, placeOrder, recordPayment, loadShop, STORAGE_KEY, editCustomerDetails, removeUnusedCustomer, removeProduct } from '../src/shop.js'
+import { seed, validShop, placeOrder, recordPayment, loadShop, STORAGE_KEY, editCustomerDetails, removeUnusedCustomer, removeProduct, removeSettledCustomer, customerDeletionBlock } from '../src/shop.js'
 test('seed and storage round trip', () => {
   const shop = seed(); assert.ok(validShop(shop)); assert.deepEqual(loadShop({getItem: k => k === STORAGE_KEY ? JSON.stringify(shop) : null}).shop, shop)
   assert.ok(loadShop({getItem: () => '{'}).warning)
@@ -54,4 +54,21 @@ test('unused customer deletion persists without removing inventory or history', 
   assert.deepEqual(next.orders,original.orders)
   assert.ok(validShop(next))
   assert.deepEqual(loadShop({getItem: () => JSON.stringify(next)}).shop,next)
+})
+
+
+test('settled customer with payment and order history can be deleted without changing the ledger', () => {
+  let {shop} = placeOrder(seed(),3,1,1,false,100,'30/11/2026')
+  assert.match(customerDeletionBlock(shop,3),/outstanding/)
+  assert.throws(() => removeSettledCustomer(shop,3))
+  shop = recordPayment(shop,3,60,101,'30/11/2026')
+  assert.equal(customerDeletionBlock(shop,3),'')
+  const next = removeSettledCustomer(shop,3)
+  assert.equal(next.customers.some(c => c.id === 3),false)
+  assert.deepEqual(next.orders,shop.orders)
+  assert.deepEqual(next.payments,shop.payments)
+  assert.deepEqual(next.inventory,shop.inventory)
+  assert.ok(validShop(next))
+  assert.deepEqual(loadShop({getItem: () => JSON.stringify(next)}).shop,next)
+  assert.throws(() => removeSettledCustomer(next,3))
 })

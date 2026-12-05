@@ -5,7 +5,7 @@ import foodPhotos from './foodPhotos.json'
 import creatorPhoto from './creatorPhoto.json'
 import { parseVoiceCommand } from './voiceCommands.js'
 
-import { STORAGE_KEY, loadShop, validShop, newId, money, placeOrder, recordPayment, editCustomerDetails, removeUnusedCustomer, removeProduct } from './shop.js'
+import { STORAGE_KEY, loadShop, validShop, newId, money, placeOrder, recordPayment, editCustomerDetails, removeSettledCustomer, customerDeletionBlock, removeProduct } from './shop.js'
 
 const FOOD_PHOTOS = { 'rice': 'rice.webp', 'wheat flour': 'wheat-flour.webp', 'atta': 'wheat-flour.webp', 'milk': 'milk.webp', 'sugar': 'sugar.webp' }
 
@@ -385,7 +385,7 @@ async function startListening() {
   }
   function deleteCustomer(customer) {
     try {
-      const next = removeUnusedCustomer(shop, customer.id)
+      const next = removeSettledCustomer(shop, customer.id)
       if (!commit(next)) return
       setPendingDelete(null)
       if (Number(customerId) === customer.id) setCustomerId(String(next.customers[0]?.id ?? ''))
@@ -846,7 +846,7 @@ async function startListening() {
             <h2>📒 Customer Khata</h2>
             <p>Keep track of customer credit and pending payments.</p>
 
-            <button className="primary-button" onClick={() => {setEditingCustomer(null);setPayingCustomer(null);setShowAddCustomer(true)}}>+ Add Customer</button>
+            <button className="primary-button" onClick={() => {setPendingDelete(null);setEditingCustomer(null);setPayingCustomer(null);setShowAddCustomer(true)}}>+ Add Customer</button>
             {commandPanel('Khata')}
             {showAddCustomer && <form onSubmit={addCustomer} className="inline-form">
               <h3>New Customer</h3>
@@ -856,41 +856,36 @@ async function startListening() {
               </div>
               <div className="button-row"><button className="primary-button" type="submit">Save Customer</button><button className="secondary-button" type="button" onClick={() => setShowAddCustomer(false)}>Cancel</button></div>
             </form>}
-            {editingCustomer && <form key={editingCustomer.id} onSubmit={saveCustomerEdit} className="inline-form">
-              <h3>Edit Customer</h3>
-              <div className="form-grid"><div className="field"><label>Name</label><input name="name" defaultValue={editingCustomer.name} required /></div><div className="field"><label>Phone (optional)</label><input name="phone" type="tel" defaultValue={editingCustomer.phone} /></div></div>
-              <p>Balances and historical transactions are preserved. Use Collect to record payments.</p>
-              <div className="button-row"><button className="primary-button" type="submit">Save Changes</button><button className="secondary-button" type="button" onClick={() => setEditingCustomer(null)}>Cancel</button></div>
-            </form>}
-            {payingCustomer && <form key={payingCustomer.id} onSubmit={collectPayment} className="inline-form">
-              <h3>Collect payment — {payingCustomer.name}</h3>
-              <div className="field"><label>Amount (₹)</label><input name="amount" type="number" min="0.01" max={payingCustomer.due} step="0.01" defaultValue={payingCustomer.due} required /></div>
-              <div className="button-row"><button className="primary-button" type="submit">Record Payment</button><button className="secondary-button" type="button" onClick={() => setPayingCustomer(null)}>Cancel</button></div>
-            </form>}
-            {customers.map(customer => (
-              <div className="customer-row" key={customer.id}>
-                <div>
-                  <strong>{customer.name}</strong>
-                  <p>{customer.phone}</p>
+            {customers.length === 0 && <p className="empty-state">No customers yet. Select Add Customer to get started.</p>}
+            {customers.map(customer => {
+              const blocked = customerDeletionBlock(shop, customer.id)
+              const confirming = pendingDelete?.kind === 'customer' && pendingDelete.id === customer.id
+              return <div className="customer-row khata-customer" key={customer.id}>
+                <div className="khata-identity">
+                  <div><strong>{customer.name}</strong>{customer.phone && <p>{customer.phone}</p>}</div>
+                  <div className="customer-due"><strong>₹{customer.due}</strong><small>{customer.due > 0 ? 'Pending amount' : 'Settled'}</small></div>
                 </div>
-
-                <div className="customer-due">
-                  <strong>₹{customer.due}</strong>
-                  <small>Pending amount</small>
+                <div className="khata-actions" aria-label={'Actions for ' + customer.name}>
+                  <button type="button" className="secondary-button" onClick={() => {setMessage('');setPendingDelete(null);setShowAddCustomer(false);setPayingCustomer(null);setEditingCustomer(customer)}}>Edit</button>
+                  <button type="button" className="small-button" disabled={customer.due === 0} onClick={() => {setMessage('');setPendingDelete(null);setEditingCustomer(null);setShowAddCustomer(false);setPayingCustomer(customer)}}>Collect</button>
+                  <button type="button" className="danger-button" onClick={() => {setMessage('');setEditingCustomer(null);setPayingCustomer(null);setShowAddCustomer(false);setPendingDelete({kind:'customer', id:customer.id})}}>Delete</button>
                 </div>
-
-                <button className="secondary-button" onClick={() => {setShowAddCustomer(false);setPayingCustomer(null);setEditingCustomer(customer)}}>Edit</button>
-                {customer.due === 0 && !orders.some(o => o.customerId === customer.id) && !payments.some(p => p.customerId === customer.id) ? (pendingDelete?.kind === 'customer' && pendingDelete.id === customer.id ? <div className="button-row"><span>Delete {customer.name}?</span><button type="button" className="danger-button" onClick={() => deleteCustomer(customer)}>Confirm delete</button><button type="button" className="secondary-button" onClick={() => setPendingDelete(null)}>Cancel</button></div> : <button type="button" className="danger-button" onClick={() => setPendingDelete({kind:'customer', id:customer.id})}>Delete</button>) : <small>Deletion protected: {customer.due > 0 ? 'outstanding balance' : 'transaction history'}</small>}
-                {customer.due > 0 && (
-                  <button
-                    className="small-button"
-                    onClick={() => {setEditingCustomer(null);setShowAddCustomer(false);setPayingCustomer(customer)}}
-                  >
-                    Collect
-                  </button>
-                )}
+                {confirming && <div className="khata-confirm" role="group" aria-label={'Delete ' + customer.name}>
+                  {blocked ? <><p role="alert">{blocked}</p><button type="button" className="secondary-button" onClick={() => setPendingDelete(null)}>Close</button></> : <><p>Delete {customer.name} from the active customer list? Previous orders and payments will remain saved.</p><div className="button-row"><button type="button" className="danger-button" onClick={() => deleteCustomer(customer)}>Confirm delete</button><button type="button" className="secondary-button" onClick={() => setPendingDelete(null)}>Cancel</button></div></>}
+                </div>}
+                {editingCustomer?.id === customer.id && <form key={customer.id} onSubmit={saveCustomerEdit} className="inline-form">
+                  <h3>Edit Customer</h3>
+                  <div className="form-grid"><div className="field"><label>Name<input name="name" defaultValue={customer.name} required /></label></div><div className="field"><label>Phone (optional)<input name="phone" type="tel" defaultValue={customer.phone} /></label></div></div>
+                  <p>Balances and historical transactions are preserved.</p>
+                  <div className="button-row"><button className="primary-button" type="submit">Save Changes</button><button className="secondary-button" type="button" onClick={() => setEditingCustomer(null)}>Cancel</button></div>
+                </form>}
+                {payingCustomer?.id === customer.id && <form key={customer.id} onSubmit={collectPayment} className="inline-form">
+                  <h3>Collect payment — {customer.name}</h3>
+                  <div className="field"><label>Amount (₹)<input name="amount" type="number" min="0.01" max={customer.due} step="0.01" defaultValue={customer.due} required /></label></div>
+                  <div className="button-row"><button className="primary-button" type="submit">Record Payment</button><button className="secondary-button" type="button" onClick={() => setPayingCustomer(null)}>Cancel</button></div>
+                </form>}
               </div>
-            ))}
+            })}
             <h3>Payment History</h3>
             {payments.length === 0 ? <p className="empty-state">No payments recorded yet.</p> : payments.map(payment => <div className="order-row" key={payment.id}><div><strong>{payment.customer}</strong><p>{payment.date}</p></div><strong>₹{payment.amount}</strong></div>)}
           </section>

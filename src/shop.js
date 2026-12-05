@@ -81,3 +81,16 @@ export function removeProduct(shop, id) {
   if (!shop.inventory.some(p => p.id === id)) throw Error('Product no longer exists.')
   return {...shop, inventory: shop.inventory.filter(p => p.id !== id)}
 }
+
+// A settled customer's active details can be deleted; ledger snapshots stay intact.
+export function customerDeletionBlock(shop, id) {
+  const customer = shop.customers.find(c => c.id === id)
+  if (!customer) return 'Customer no longer exists.'
+  if (customer.due !== 0 || shop.orders.some(o => o.customerId === id && o.outstanding > 0)) return 'This customer has an outstanding balance. Record the actual payment before deleting the customer.'
+  return ''
+}
+export function removeSettledCustomer(shop, id) {
+  const blocked = customerDeletionBlock(shop, id)
+  if (blocked) throw Error(blocked)
+  return {...shop, customers: shop.customers.filter(c => c.id !== id)}
+}
