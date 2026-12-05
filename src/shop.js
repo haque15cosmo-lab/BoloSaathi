@@ -76,3 +76,8 @@ export function removeUnusedCustomer(shop, id) {
   if (!customer || customer.due !== 0 || shop.orders.some(o => o.customerId === id) || shop.payments.some(p => p.customerId === id)) throw Error('Cannot delete a customer with a balance or transaction history.')
   return {...shop, customers: shop.customers.filter(c => c.id !== id)}
 }
+
+export function removeProduct(shop, id) {
+  if (!shop.inventory.some(p => p.id === id)) throw Error('Product no longer exists.')
+  return {...shop, inventory: shop.inventory.filter(p => p.id !== id)}
+}

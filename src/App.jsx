@@ -5,7 +5,7 @@ import foodPhotos from './foodPhotos.json'
 import creatorPhoto from './creatorPhoto.json'
 import { parseVoiceCommand } from './voiceCommands.js'
 
-import { STORAGE_KEY, loadShop, validShop, newId, money, placeOrder, recordPayment, editCustomerDetails, removeUnusedCustomer } from './shop.js'
+import { STORAGE_KEY, loadShop, validShop, newId, money, placeOrder, recordPayment, editCustomerDetails, removeUnusedCustomer, removeProduct } from './shop.js'
 
 const FOOD_PHOTOS = { 'rice': 'rice.webp', 'wheat flour': 'wheat-flour.webp', 'atta': 'wheat-flour.webp', 'milk': 'milk.webp', 'sugar': 'sugar.webp' }
 
@@ -24,6 +24,7 @@ function App() {
   const [showAddCustomer, setShowAddCustomer] = useState(false)
   const [payingCustomer, setPayingCustomer] = useState(null)
   const [editingCustomer, setEditingCustomer] = useState(null)
+  const [pendingDelete, setPendingDelete] = useState(null)
   const [soundEnabled, setSoundEnabled] = useState(() => { try { return localStorage.getItem('bolosaathi-sound') !== 'off' } catch { return true } })
   function playChime() {
     try {
@@ -349,9 +350,11 @@ async function startListening() {
 
   function deleteProduct(id) {
     const product = inventory.find(x => x.id === id)
-    if (!product || !window.confirm(`Remove ${product.name} from inventory? Past orders will remain saved.`)) return
-    const nextInventory = inventory.filter(x => x.id !== id)
-    if (!commit({...shop, inventory: nextInventory})) return
+    if (!product) { setPendingDelete(null); setMessage('Product no longer exists.'); return }
+    const next = removeProduct(shop, id)
+    if (!commit(next)) return
+    setPendingDelete(null)
+    const nextInventory = next.inventory
     if (Number(productId) === id) setProductId(String(nextInventory[0]?.id ?? ''))
     if (editingProduct?.id === id) setEditingProduct(null)
     announce(`${product.name} deleted successfully.`, 'Deleted successfully.')
@@ -383,8 +386,8 @@ async function startListening() {
   function deleteCustomer(customer) {
     try {
       const next = removeUnusedCustomer(shop, customer.id)
-      if (!window.confirm('Remove this unused customer?')) return
       if (!commit(next)) return
+      setPendingDelete(null)
       if (Number(customerId) === customer.id) setCustomerId(String(next.customers[0]?.id ?? ''))
       setEditingCustomer(null)
       setPayingCustomer(null)
@@ -435,6 +438,7 @@ async function startListening() {
               className={`nav-item ${page === item.name ? 'active' : ''}`}
               onClick={() => {
                 setPage(item.name)
+                setPendingDelete(null)
                 setMessage('')
               }}
             >
@@ -825,7 +829,7 @@ async function startListening() {
         >
           ✏️ Edit
         </button>
-        <button className="danger-button" onClick={() => deleteProduct(item.id)}>Delete</button>
+        {pendingDelete?.kind === 'product' && pendingDelete.id === item.id ? <div className="button-row"><span>Delete {item.name}? Past orders are kept.</span><button type="button" className="danger-button" onClick={() => deleteProduct(item.id)}>Confirm delete</button><button type="button" className="secondary-button" onClick={() => setPendingDelete(null)}>Cancel</button></div> : <button type="button" className="danger-button" onClick={() => setPendingDelete({kind:'product', id:item.id})}>Delete</button>}
       </td>
     </tr>
   ))}
@@ -876,7 +880,7 @@ async function startListening() {
                 </div>
 
                 <button className="secondary-button" onClick={() => {setShowAddCustomer(false);setPayingCustomer(null);setEditingCustomer(customer)}}>Edit</button>
-                {customer.due === 0 && !orders.some(o => o.customerId === customer.id) && !payments.some(p => p.customerId === customer.id) && <button className="danger-button" onClick={() => deleteCustomer(customer)}>Delete</button>}
+                {customer.due === 0 && !orders.some(o => o.customerId === customer.id) && !payments.some(p => p.customerId === customer.id) ? (pendingDelete?.kind === 'customer' && pendingDelete.id === customer.id ? <div className="button-row"><span>Delete {customer.name}?</span><button type="button" className="danger-button" onClick={() => deleteCustomer(customer)}>Confirm delete</button><button type="button" className="secondary-button" onClick={() => setPendingDelete(null)}>Cancel</button></div> : <button type="button" className="danger-button" onClick={() => setPendingDelete({kind:'customer', id:customer.id})}>Delete</button>) : <small>Deletion protected: {customer.due > 0 ? 'outstanding balance' : 'transaction history'}</small>}
                 {customer.due > 0 && (
                   <button
                     className="small-button"

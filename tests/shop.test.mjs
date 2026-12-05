@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { seed, validShop, placeOrder, recordPayment, loadShop, STORAGE_KEY, editCustomerDetails, removeUnusedCustomer } from '../src/shop.js'
+import { seed, validShop, placeOrder, recordPayment, loadShop, STORAGE_KEY, editCustomerDetails, removeUnusedCustomer, removeProduct } from '../src/shop.js'
 test('seed and storage round trip', () => {
   const shop = seed(); assert.ok(validShop(shop)); assert.deepEqual(loadShop({getItem: k => k === STORAGE_KEY ? JSON.stringify(shop) : null}).shop, shop)
   assert.ok(loadShop({getItem: () => '{'}).warning)
@@ -33,4 +33,25 @@ test('only unused customers can be removed', () => {
   assert.equal(removeUnusedCustomer(seed(),3).customers.length,2)
   const {shop} = placeOrder(seed(),3,1,1,true,100,'30/11/2026')
   assert.throws(() => removeUnusedCustomer(shop,3))
+})
+
+
+test('product deletion persists and preserves order history', () => {
+  const {shop} = placeOrder(seed(),3,1,1,true,100,'30/11/2026')
+  const next = removeProduct(shop,1)
+  assert.equal(next.inventory.some(p => p.id === 1),false)
+  assert.deepEqual(next.orders,shop.orders)
+  assert.deepEqual(next.customers,shop.customers)
+  assert.ok(validShop(next))
+  assert.deepEqual(loadShop({getItem: () => JSON.stringify(next)}).shop,next)
+  assert.throws(() => removeProduct(next,1))
+})
+test('unused customer deletion persists without removing inventory or history', () => {
+  const original = seed()
+  const next = removeUnusedCustomer(original,3)
+  assert.equal(next.customers.some(c => c.id === 3),false)
+  assert.deepEqual(next.inventory,original.inventory)
+  assert.deepEqual(next.orders,original.orders)
+  assert.ok(validShop(next))
+  assert.deepEqual(loadShop({getItem: () => JSON.stringify(next)}).shop,next)
 })
